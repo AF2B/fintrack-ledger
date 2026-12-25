@@ -43,7 +43,9 @@ var fieldColumns = map[string]string{
 
 // reader holds what the lines of one file share.
 type reader struct {
-	file       string
+	file string
+	// from1904 tells that the days are counted from 1904, not from 1900.
+	from1904   bool
 	columns    map[string]int
 	categories map[string]category.ID
 }
@@ -76,7 +78,13 @@ func Read(
 	}
 	defer func() { err = errors.Join(err, rows.Close()) }()
 
-	return newReader(name, categories).readAll(rows)
+	properties, err := file.GetWorkbookProps()
+	if err != nil {
+		return nil, fmt.Errorf("read workbook properties: %w", err)
+	}
+	lines := newReader(name, categories)
+	lines.from1904 = properties.Date1904 != nil && *properties.Date1904
+	return lines.readAll(rows)
 }
 
 func newReader(name string, categories []ledger.Category) *reader {
@@ -165,7 +173,7 @@ func (r *reader) readEntry(cells []string, line int) (*ledger.Entry, error) {
 		Category:    r.categories[strings.ToLower(r.cell(cells, headerCategory))],
 		Direction:   direction,
 		Amount:      parseAmount(r.cell(cells, headerAmount)),
-		Date:        parseDate(r.cell(cells, headerDate)),
+		Date:        parseDate(r.cell(cells, headerDate), r.from1904),
 		Note:        r.cell(cells, headerNote),
 	}
 	normalized, err := entry.Normalized()
@@ -206,7 +214,11 @@ func parseAmount(text string) money.Cents {
 
 // parseDate accepts a date of Excel, "2026-04-15" and "15/04/2026". It returns
 // zero, which no entry accepts, for anything else.
-func parseDate(text string) calendar.Date {
+//
+// Parameters:
+//   - text: content of the cell
+//   - from1904: date system of the file, which only a date of Excel follows
+func parseDate(text string, from1904 bool) calendar.Date {
 	if date, err := calendar.ParseDate(text); err == nil {
 		return date
 	}
@@ -217,7 +229,7 @@ func parseDate(text string) calendar.Date {
 	if err != nil {
 		return calendar.Date{}
 	}
-	instant, err := excelize.ExcelDateToTime(serial, false)
+	instant, err := excelize.ExcelDateToTime(serial, from1904)
 	if err != nil {
 		return calendar.Date{}
 	}

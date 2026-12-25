@@ -3,6 +3,7 @@ package sheet_test
 import (
 	"bytes"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -75,6 +76,25 @@ func TestReadAcceptsFilesTypedByHand(t *testing.T) {
 	require.Equal(t, money.Cents(123456), entries[0].Amount)
 	require.Equal(t, "2026-04-15", entries[0].Date.String())
 	require.Equal(t, flow.Income, entries[1].Direction)
+}
+
+// Old versions of Excel for Mac count the days from 1904.
+func TestReadFollowsTheDateSystemOfTheFile(t *testing.T) {
+	for _, from1904 := range []bool{false, true} {
+		file := excelize.NewFile()
+		require.NoError(t, file.SetWorkbookProps(&excelize.WorkbookPropsOptions{Date1904: &from1904}))
+		require.NoError(t, file.SetSheetName("Sheet1", "Lançamentos"))
+		require.NoError(t, file.SetSheetRow("Lançamentos", "A1", &[]any{"Data", "Descrição", "Categoria", "Tipo", "Valor"}))
+		day := time.Date(2026, time.April, 15, 0, 0, 0, 0, time.UTC)
+		require.NoError(t, file.SetSheetRow("Lançamentos", "A2", &[]any{day, "Mercado", "Outro", "Saída", 1}))
+		content, err := file.WriteToBuffer()
+		require.NoError(t, err)
+
+		entries, err := sheet.Read(content, fileName, ledger.AllCategories(nil))
+
+		require.NoError(t, err)
+		require.Equal(t, "2026-04-15", entries[0].Date.String())
+	}
 }
 
 func TestReadReportsEveryProblem(t *testing.T) {
