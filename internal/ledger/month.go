@@ -69,7 +69,7 @@ func ViewMonth(
 		Transactions: filter.apply(transactions),
 		Closed:       slices.ContainsFunc(transactions, isArchived),
 		Count:        len(transactions),
-		Summary:      summarize(transactions),
+		Summary:      Summarize(transactions),
 		Spending:     spendingByCategory(transactions),
 		Balance:      runningBalance(transactions),
 	}
@@ -98,7 +98,8 @@ func (f *Filter) accepts(entry *Entry, search string) bool {
 		(f.To.IsZero() || entry.Date.Compare(f.To) <= 0)
 }
 
-func summarize(transactions []Transaction) Summary {
+// Summarize totals a set of entries.
+func Summarize(transactions []Transaction) Summary {
 	var income, expense money.Cents
 	for index := range transactions {
 		switch transactions[index].Direction {

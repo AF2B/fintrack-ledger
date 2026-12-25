@@ -83,6 +83,22 @@ func (e *FieldError) Error() string {
 // Unwrap makes the error match [ErrInvalid].
 func (*FieldError) Unwrap() error { return ErrInvalid }
 
+// InvalidFields returns the field of every joined [FieldError].
+func InvalidFields(cause error) []string {
+	if joined, isJoined := cause.(interface{ Unwrap() []error }); isJoined { //nolint:errorlint // walks the tree
+		members := joined.Unwrap()
+		fields := make([]string, 0, len(members))
+		for _, member := range members {
+			fields = append(fields, InvalidFields(member)...)
+		}
+		return fields
+	}
+	if invalid, isField := errors.AsType[*FieldError](cause); isField {
+		return []string{invalid.Field}
+	}
+	return nil
+}
+
 func checkText(field, text string, limit int) error {
 	return check(text != "" && utf8.RuneCountInString(text) <= limit, field)
 }

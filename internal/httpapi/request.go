@@ -34,7 +34,7 @@ func (a *api) owned(next ownedHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		owner, err := uuid.Parse(r.Header.Get(ownerHeader))
 		if err != nil || owner == uuid.Nil {
-			a.writeProblem(w, r, unauthenticated)
+			a.writeProblem(w, r, unauthenticated, detail{})
 			return
 		}
 		if err := next(w, r, ledger.OwnerID(owner)); err != nil {
