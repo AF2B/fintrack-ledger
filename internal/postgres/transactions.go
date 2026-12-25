@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	transactionColumns = `id, description, category, direction, amount_cents, occurred_on, note,
+	transactionColumns = `id, description, category, direction, amount_cents, occurred_on, note, account_id,
     plan_id, installment_number, installment_count, archive_id IS NOT NULL`
 
 	selectMonths = `
@@ -45,16 +45,17 @@ WHERE owner_id = $1 AND occurred_on < $2`
 
 	insertTransaction = `
 INSERT INTO transactions (
-    owner_id, request_id, description, category, direction, amount_cents, occurred_on, note
+    owner_id, request_id, description, category, direction, amount_cents, occurred_on, note, account_id
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 RETURNING id`
 
 	selectRequested = `SELECT ` + transactionColumns + ` FROM transactions WHERE owner_id = $1 AND request_id = $2`
 
 	updateTransaction = `
 UPDATE transactions
-SET description = $3, category = $4, direction = $5, amount_cents = $6, occurred_on = $7, note = $8
+SET description = $3, category = $4, direction = $5, amount_cents = $6, occurred_on = $7, note = $8,
+    account_id = $9
 WHERE owner_id = $1 AND id = $2
 `
 
@@ -68,7 +69,7 @@ WHERE owner_id = $1 AND id = ANY($2)`
 	// movedColumns are all of an open entry: none may be lost on the way back.
 	movedColumns = `owner_id, id, request_id, recurring_id, recurring_month,
     plan_id, installment_number, installment_count,
-    description, category, direction, amount_cents, occurred_on, note`
+    description, category, direction, amount_cents, occurred_on, note, account_id`
 
 	deleteEntries = `
 WITH gone AS (DELETE FROM transactions WHERE owner_id = $1 AND id = ANY($2) RETURNING *)
@@ -188,7 +189,7 @@ func (s *Store) Create(
 			created = recorded[0]
 			return nil
 		}
-		if err := checkCategory(ctx, tx, owner, entry.Category); err != nil {
+		if err := checkLinks(ctx, tx, owner, entry); err != nil {
 			return err
 		}
 		if err := checkOpen(ctx, tx, owner, entry.Date.Month()); err != nil {
@@ -219,7 +220,7 @@ func (s *Store) Update(
 	entry *ledger.Entry,
 ) error {
 	err := s.write(ctx, owner, func(tx pgx.Tx) error {
-		if err := checkCategory(ctx, tx, owner, entry.Category); err != nil {
+		if err := checkLinks(ctx, tx, owner, entry); err != nil {
 			return err
 		}
 		if err := checkEditable(ctx, tx, owner, id); err != nil {
@@ -408,6 +409,19 @@ func checkSame(recorded []ledger.Transaction, wanted []ledger.Entry) error {
 	return nil
 }
 
+// checkLinks refuses an entry whose category or account the owner never had.
+func checkLinks(
+	ctx context.Context,
+	tx pgx.Tx,
+	owner ledger.OwnerID,
+	entry *ledger.Entry,
+) error {
+	if err := checkCategory(ctx, tx, owner, entry.Category); err != nil {
+		return err
+	}
+	return checkAccounts(ctx, tx, owner, entry.Account)
+}
+
 // checkEditable refuses entries when one of them does not exist or is archived.
 func checkEditable(
 	ctx context.Context,
@@ -438,6 +452,7 @@ func checkEditable(
 func entryColumns(key string) []string {
 	return []string{
 		"owner_id", key, "description", "category", "direction", "amount_cents", "occurred_on", "note",
+		"account_id",
 	}
 }
 
@@ -451,6 +466,7 @@ func entryArguments(entry *ledger.Entry, keys ...any) []any {
 		int64(entry.Amount),
 		entry.Date.Time(),
 		entry.Note,
+		optionalID(entry.Account),
 	)
 }
 
@@ -459,12 +475,12 @@ func scanTransaction(row pgx.CollectableRow) (ledger.Transaction, error) {
 		stored                      ledger.Transaction
 		categoryCode, directionCode string
 		occurredOn                  time.Time
-		planID                      *uuid.UUID
+		accountID, planID           *uuid.UUID
 		number, count               *int
 	)
 	err := row.Scan(
 		&stored.ID, &stored.Description, &categoryCode, &directionCode,
-		&stored.Amount, &occurredOn, &stored.Note, &planID, &number, &count,
+		&stored.Amount, &occurredOn, &stored.Note, &accountID, &planID, &number, &count,
 		&stored.Archived,
 	)
 	if err != nil {
@@ -477,6 +493,9 @@ func scanTransaction(row pgx.CollectableRow) (ledger.Transaction, error) {
 		return ledger.Transaction{}, err
 	}
 	stored.Date = calendar.DateOf(occurredOn)
+	if accountID != nil {
+		stored.Account = *accountID
+	}
 	if planID != nil && number != nil && count != nil {
 		stored.Installment = &ledger.Installment{PlanID: *planID, Number: *number, Count: *count}
 	}

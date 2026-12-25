@@ -43,6 +43,8 @@ type Entry struct {
 	Amount      money.Cents    `json:"amount_cents"`
 	Date        calendar.Date  `json:"date"`
 	Note        string         `json:"note"`
+	// Account is where the money came from or went to. The zero value is none.
+	Account uuid.UUID `json:"account,omitzero"`
 }
 
 // Transaction is a stored entry.

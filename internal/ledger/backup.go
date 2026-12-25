@@ -15,6 +15,8 @@ import (
 type Backup struct {
 	Categories   []Category          `json:"categories"`
 	Recurring    []Recurring         `json:"recurring"`
+	Accounts     []Account           `json:"accounts"`
+	Transfers    []Transfer          `json:"transfers"`
 	Archives     []Archive           `json:"archives"`
 	Transactions []BackupTransaction `json:"transactions"`
 }
@@ -33,32 +35,34 @@ type BackupTransaction struct {
 func (b *Backup) Validate() error {
 	rules := backupRules{
 		categories:   make(map[category.ID]bool, len(category.Builtins())+len(b.Categories)),
+		accounts:     map[uuid.UUID]bool{uuid.Nil: true}, // no account is always accepted
 		archives:     make(map[uuid.UUID]*Archive, len(b.Archives)),
 		closedMonths: make(map[calendar.Month]bool, len(b.Archives)),
 	}
 	for _, builtin := range category.Builtins() {
 		rules.categories[builtin.ID] = true
 	}
-	var problems []error // nil on purpose: almost always empty
+	// In this order: later items refer to the earlier ones.
+	return errors.Join(
+		checkItems("categories", b.Categories, rules.acceptsCategory),
+		checkItems("accounts", b.Accounts, rules.acceptsAccount),
+		checkItems("transfers", b.Transfers, rules.acceptsTransfer),
+		checkItems("archives", b.Archives, rules.acceptsArchive),
+		checkItems("recurring", b.Recurring, rules.acceptsRecurring),
+		checkItems("transactions", b.Transactions, rules.acceptsTransaction),
+	)
+}
 
-	for index := range b.Categories {
-		if !rules.acceptsCategory(&b.Categories[index]) {
-			problems = append(problems, itemError("categories", index))
-		}
-	}
-	for index := range b.Archives {
-		if !rules.acceptsArchive(&b.Archives[index]) {
-			problems = append(problems, itemError("archives", index))
-		}
-	}
-	for index := range b.Recurring {
-		if !rules.acceptsRecurring(&b.Recurring[index]) {
-			problems = append(problems, itemError("recurring", index))
-		}
-	}
-	for index := range b.Transactions {
-		if !rules.acceptsTransaction(&b.Transactions[index]) {
-			problems = append(problems, itemError("transactions", index))
+// checkItems joins one [FieldError] per item that is not accepted.
+func checkItems[T any](
+	list string,
+	items []T,
+	accepts func(item *T) bool,
+) error {
+	var problems []error // nil on purpose: almost always empty
+	for index := range items {
+		if !accepts(&items[index]) {
+			problems = append(problems, &FieldError{Field: fmt.Sprintf("%s[%d]", list, index)})
 		}
 	}
 	return errors.Join(problems...)
@@ -67,6 +71,7 @@ func (b *Backup) Validate() error {
 // backupRules holds what was accepted so far: later items refer to it.
 type backupRules struct {
 	categories   map[category.ID]bool
+	accounts     map[uuid.UUID]bool
 	archives     map[uuid.UUID]*Archive
 	closedMonths map[calendar.Month]bool
 }
@@ -79,6 +84,20 @@ func (r *backupRules) acceptsCategory(item *Category) bool {
 	}
 	r.categories[item.ID] = true
 	return true
+}
+
+func (r *backupRules) acceptsAccount(item *Account) bool {
+	_, err := item.Normalized()
+	if err != nil || r.accounts[item.ID] {
+		return false
+	}
+	r.accounts[item.ID] = true
+	return true
+}
+
+func (r *backupRules) acceptsTransfer(item *Transfer) bool {
+	_, err := item.Normalized()
+	return err == nil && item.ID != uuid.Nil && r.accounts[item.From] && r.accounts[item.To]
 }
 
 func (r *backupRules) acceptsArchive(item *Archive) bool {
@@ -105,7 +124,7 @@ func (r *backupRules) acceptsArchive(item *Archive) bool {
 
 func (r *backupRules) acceptsRecurring(item *Recurring) bool {
 	_, err := item.Normalized()
-	return err == nil && item.ID != uuid.Nil && r.categories[item.Category]
+	return err == nil && item.ID != uuid.Nil && r.categories[item.Category] && r.accounts[item.Account]
 }
 
 func (r *backupRules) acceptsTransaction(item *BackupTransaction) bool {
@@ -113,6 +132,7 @@ func (r *backupRules) acceptsTransaction(item *BackupTransaction) bool {
 	return err == nil &&
 		item.ID != uuid.Nil &&
 		r.categories[item.Category] &&
+		r.accounts[item.Account] &&
 		(item.RecurringID == nil) == (item.RecurringMonth == nil) &&
 		isPlaced(item.Installment) &&
 		r.acceptsPlace(item)
@@ -133,8 +153,4 @@ func isPlaced(installment *Installment) bool {
 		(installment.PlanID != uuid.Nil &&
 			installment.Number >= 1 &&
 			installment.Number <= installment.Count)
-}
-
-func itemError(list string, index int) error {
-	return &FieldError{Field: fmt.Sprintf("%s[%d]", list, index)}
 }

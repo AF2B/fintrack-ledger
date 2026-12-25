@@ -6,6 +6,8 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/google/uuid"
+
 	"github.com/AF2B/fintrack-domain/calendar"
 	"github.com/AF2B/fintrack-domain/category"
 	"github.com/AF2B/fintrack-domain/flow"
@@ -19,6 +21,7 @@ const dropped = -1
 type Filter struct {
 	Search    string
 	Tag       string
+	Account   uuid.UUID
 	Category  category.ID
 	Direction flow.Direction
 	From      calendar.Date
@@ -101,6 +104,7 @@ func (f *Filter) accepts(entry *Entry, search string) bool {
 	return strings.Contains(foldText(entry.Description), search) &&
 		(f.Category == category.ID{} || f.Category == entry.Category) &&
 		(f.Tag == "" || containsTag(entry.Tags(), f.Tag)) &&
+		(f.Account == uuid.Nil || f.Account == entry.Account) &&
 		(f.Direction == 0 || f.Direction == entry.Direction) &&
 		(f.From.IsZero() || entry.Date.Compare(f.From) >= 0) &&
 		(f.To.IsZero() || entry.Date.Compare(f.To) <= 0)

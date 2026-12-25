@@ -1,0 +1,149 @@
+package httpapi_test
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+)
+
+const tomorrow = "2026-04-16"
+
+type accountBody struct {
+	ID      string
+	Name    string
+	Removed bool
+	Balance int `json:"balance_cents"`
+}
+
+func (p person) createAccount(name string, initial int) string {
+	p.t.Helper()
+	return read[accountBody](p.t, p.call(
+		http.MethodPost, "/accounts", object{"name": name, "initial_cents": initial}, http.StatusCreated,
+	)).ID
+}
+
+func (p person) balances() map[string]int {
+	p.t.Helper()
+	accounts := read[[]accountBody](p.t, p.call(http.MethodGet, "/accounts", nil, http.StatusOK))
+	balances := make(map[string]int, len(accounts))
+	for _, account := range accounts {
+		balances[account.Name] = account.Balance
+	}
+	return balances
+}
+
+func entryIn(account, direction string, amount int, date string) object {
+	content := entry("x", "outro", direction, amount, date)
+	content["account"] = account
+	return content
+}
+
+func transfer(from, to string, amount int, date string) object {
+	return object{"from": from, "to": to, "amount_cents": amount, "date": date, "note": ""}
+}
+
+func TestAccountsHoldTheirOwnBalance(t *testing.T) {
+	person := newPerson(t)
+	bank := person.createAccount(" Banco ", 100000)
+	wallet := person.createAccount("Carteira", -500)
+	person.call(http.MethodPost, "/transactions", entryIn(bank, "entrada", 5000, today), http.StatusCreated)
+	person.call(http.MethodPost, "/transactions", entryIn(bank, "saida", 2000, today), http.StatusCreated)
+	person.call(http.MethodPost, "/transactions", entryIn(bank, "saida", 70000, tomorrow), http.StatusCreated)
+	person.call(http.MethodPost, "/transactions", entry("x", "outro", "saida", 9, today), http.StatusCreated)
+	require.Equal(t, map[string]int{"Banco": 103000, "Carteira": -500}, person.balances())
+
+	summary := person.month("2026-04").Summary
+	person.call(http.MethodPost, "/transfers", transfer(bank, wallet, 3000, today), http.StatusNoContent)
+	person.call(http.MethodPost, "/transfers", transfer(bank, wallet, 1, tomorrow), http.StatusNoContent)
+	require.Equal(t, map[string]int{"Banco": 100000, "Carteira": 2500}, person.balances())
+	require.Equal(t, summary, person.month("2026-04").Summary)
+	require.Len(t, person.month("2026-04&account="+bank).Transactions, 3)
+	require.Empty(t, person.another().balances())
+
+	latest := read[[]struct{ ID, Date string }](t, person.call(http.MethodGet, "/transfers", nil, http.StatusOK))
+	require.Equal(t, tomorrow, latest[0].Date)
+	person.another().call(http.MethodDelete, "/transfers/"+latest[1].ID, nil, http.StatusNotFound)
+	person.call(http.MethodDelete, "/transfers/"+latest[1].ID, nil, http.StatusNoContent)
+	require.Equal(t, map[string]int{"Banco": 103000, "Carteira": -500}, person.balances())
+}
+
+func TestAccountsAreNamedOnce(t *testing.T) {
+	person := newPerson(t)
+	bank := person.createAccount("Banco", 0)
+	person.createAccount("Carteira", 0)
+	same := object{"name": "BANCO", "initial_cents": 0}
+	person.call(http.MethodPost, "/accounts", same, http.StatusConflict)
+	person.call(http.MethodPut, "/accounts/"+bank, object{"name": "carteira", "initial_cents": 0}, http.StatusConflict)
+	person.call(http.MethodPut, "/accounts/"+bank, object{"name": "", "initial_cents": 0}, http.StatusUnprocessableEntity)
+	person.call(http.MethodPut, "/accounts/"+bank, object{"name": "Banco novo", "initial_cents": 7}, http.StatusNoContent)
+	person.another().call(http.MethodPut, "/accounts/"+bank, same, http.StatusNotFound)
+	require.Equal(t, map[string]int{"Banco novo": 7, "Carteira": 0}, person.balances())
+
+	person.call(http.MethodPost, "/transactions", entryIn(bank, "entrada", 1, today), http.StatusCreated)
+	person.call(http.MethodDelete, "/accounts/"+bank, nil, http.StatusNoContent)
+	person.call(http.MethodDelete, "/accounts/"+bank, nil, http.StatusNotFound)
+	require.Equal(t, 8, person.balances()["Banco novo"])
+	person.createAccount("Banco novo", 0)
+}
+
+func TestAnAccountFollowsTheEntry(t *testing.T) {
+	person := newPerson(t)
+	bank := person.createAccount("Banco", 0)
+	rent := recurringEntry("Aluguel", 1000, 1)
+	rent["account"] = bank
+	person.call(http.MethodPost, "/recurring", rent, http.StatusCreated)
+	person.apply("/recurring", "2026-04")
+	plan := entryIn(bank, "saida", 300, today)
+	plan["installments"] = 3
+	person.call(http.MethodPost, "/installment-plans", plan, http.StatusCreated)
+	batch := object{"entries": []object{entryIn(bank, "entrada", 50, today)}}
+	person.call(http.MethodPost, "/transactions/batch", batch, http.StatusNoContent)
+	require.Equal(t, -1050, person.balances()["Banco"])
+
+	ids := person.ids()
+	person.call(http.MethodPost, "/transactions/delete", object{"ids": ids}, http.StatusNoContent)
+	require.Zero(t, person.balances()["Banco"])
+	person.call(http.MethodPost, "/transactions/restore", object{"ids": ids}, http.StatusNoContent)
+	require.Equal(t, -1050, person.balances()["Banco"])
+
+	person.call(http.MethodPost, "/transactions/account", object{"ids": ids}, http.StatusNoContent)
+	require.Zero(t, person.balances()["Banco"])
+	person.call(http.MethodPost, "/transactions/account", object{"ids": ids, "account": bank}, http.StatusNoContent)
+	require.Equal(t, -1050, person.balances()["Banco"])
+}
+
+func TestAccountsOfSomeoneElseAreRefused(t *testing.T) {
+	person := newPerson(t)
+	mine := person.createAccount("Banco", 0)
+	theirs := person.another().createAccount("Banco", 0)
+	person.call(http.MethodPost, "/transactions", entry("x", "outro", "saida", 1, today), http.StatusCreated)
+
+	person.call(http.MethodPost, "/transactions", entryIn(theirs, "saida", 1, today), http.StatusUnprocessableEntity)
+	rent := recurringEntry("Aluguel", 1, 1)
+	rent["account"] = theirs
+	person.call(http.MethodPost, "/recurring", rent, http.StatusUnprocessableEntity)
+	person.call(http.MethodPost, "/transactions/batch", object{"entries": []object{entryIn(theirs, "saida", 1, today)}}, http.StatusUnprocessableEntity)
+	person.call(http.MethodPost, "/transactions/account", object{"ids": person.ids(), "account": theirs}, http.StatusUnprocessableEntity)
+	person.call(http.MethodPost, "/transfers", transfer(mine, theirs, 1, today), http.StatusUnprocessableEntity)
+	person.call(http.MethodPost, "/transfers", transfer(mine, mine, 1, today), http.StatusUnprocessableEntity)
+	require.Equal(t, 1, person.month("2026-04").Count)
+	require.JSONEq(t, "[]", string(person.call(http.MethodGet, "/transfers", nil, http.StatusOK)))
+}
+
+func TestATransferIsSentOnceAndRespectsAClosedMonth(t *testing.T) {
+	person := newPerson(t)
+	bank, wallet := person.createAccount("Banco", 0), person.createAccount("Carteira", 0)
+	key := uuid.NewString()
+	person.callOnce(http.MethodPost, "/transfers", key, transfer(bank, wallet, 5, today), http.StatusNoContent)
+	person.callOnce(http.MethodPost, "/transfers", key, transfer(bank, wallet, 6, today), http.StatusConflict)
+
+	person.call(http.MethodPost, "/transactions", entry("x", "outro", "saida", 1, today), http.StatusCreated)
+	person.call(http.MethodPost, "/months/2026-04/close", nil, http.StatusNoContent)
+	person.callOnce(http.MethodPost, "/transfers", key, transfer(bank, wallet, 5, today), http.StatusNoContent)
+	person.call(http.MethodPost, "/transfers", transfer(bank, wallet, 5, today), http.StatusConflict)
+	id := read[[]struct{ ID string }](t, person.call(http.MethodGet, "/transfers", nil, http.StatusOK))[0].ID
+	person.call(http.MethodDelete, "/transfers/"+id, nil, http.StatusConflict)
+	require.Equal(t, map[string]int{"Banco": -5, "Carteira": 5}, person.balances())
+}

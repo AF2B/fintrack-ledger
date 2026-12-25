@@ -27,6 +27,8 @@ type RecurringInput struct {
 	Direction   flow.Direction `json:"direction"`
 	Amount      money.Cents    `json:"amount_cents"`
 	Note        string         `json:"note"`
+	// Account is the one of the entries it creates. The zero value is none.
+	Account uuid.UUID `json:"account,omitzero"`
 	// Day is the last one of the month when the month is shorter.
 	Day int `json:"day"`
 }
@@ -62,5 +64,6 @@ func (r *RecurringInput) In(month calendar.Month) *Entry {
 		Amount:      r.Amount,
 		Date:        month.Day(r.Day),
 		Note:        r.Note,
+		Account:     r.Account,
 	}
 }

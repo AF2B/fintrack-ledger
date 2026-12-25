@@ -8,9 +8,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func (p person) ids(month string) []string {
+// ids returns the entries of April.
+func (p person) ids() []string {
 	p.t.Helper()
-	transactions := p.month(month).Transactions
+	transactions := p.month("2026-04").Transactions
 	ids := make([]string, len(transactions))
 	for index := range transactions {
 		ids[index] = transactions[index].ID
@@ -24,7 +25,7 @@ func TestSeveralEntriesChangeAtOnce(t *testing.T) {
 		person.call(http.MethodPost, "/transactions", entry(name, "outro", "saida", 100, today), http.StatusCreated)
 	}
 	before := person.month("2026-04")
-	ids := person.ids("2026-04")
+	ids := person.ids()
 	chosen := []string{ids[0], ids[1], ids[0]}
 
 	person.call(http.MethodPost, "/transactions/category", object{"ids": chosen, "category": "lazer"}, http.StatusNoContent)
@@ -33,7 +34,7 @@ func TestSeveralEntriesChangeAtOnce(t *testing.T) {
 	person.call(http.MethodPost, "/transactions/category", object{"ids": ids, "category": "outro"}, http.StatusNoContent)
 
 	person.call(http.MethodPost, "/transactions/delete", object{"ids": chosen}, http.StatusNoContent)
-	require.Equal(t, ids[2:], person.ids("2026-04"))
+	require.Equal(t, ids[2:], person.ids())
 	person.call(http.MethodPost, "/transactions/restore", object{"ids": chosen}, http.StatusNoContent)
 	require.Equal(t, before, person.month("2026-04"))
 }
@@ -41,7 +42,7 @@ func TestSeveralEntriesChangeAtOnce(t *testing.T) {
 func TestSeveralEntriesChangeTogetherOrNotAtAll(t *testing.T) {
 	person := newPerson(t)
 	person.call(http.MethodPost, "/transactions", entry("a", "outro", "saida", 100, today), http.StatusCreated)
-	mine := person.ids("2026-04")
+	mine := person.ids()
 	withUnknown := append([]string{uuid.NewString()}, mine...)
 	before := person.month("2026-04")
 
