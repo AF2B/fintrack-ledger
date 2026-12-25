@@ -158,6 +158,9 @@ func (s *Store) ApplyRecurring(
 ) (int, error) {
 	var created int
 	err := s.write(ctx, owner, func(tx pgx.Tx) error {
+		if err := checkOpen(ctx, tx, owner, month); err != nil {
+			return err
+		}
 		rows, err := tx.Query(ctx, selectRecurring, uuid.UUID(owner))
 		if err != nil {
 			return err

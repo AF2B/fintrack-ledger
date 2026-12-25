@@ -46,6 +46,7 @@ type Transaction struct {
 
 	ID          uuid.UUID    `json:"id"`
 	Installment *Installment `json:"installment,omitempty"`
+	Archived    bool         `json:"-"`
 }
 
 // Normalized returns a copy of the entry without surrounding spaces, or an error that

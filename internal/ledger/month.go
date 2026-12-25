@@ -45,6 +45,7 @@ type BalancePoint struct {
 // describe the whole month, whatever the filter.
 type MonthView struct {
 	Month        calendar.Month  `json:"month"`
+	Closed       bool            `json:"closed"`
 	Transactions []Transaction   `json:"transactions"`
 	Count        int             `json:"count"`
 	Summary      Summary         `json:"summary"`
@@ -66,12 +67,17 @@ func ViewMonth(
 	return MonthView{
 		Month:        month,
 		Transactions: filter.apply(transactions),
+		Closed:       slices.ContainsFunc(transactions, isArchived),
 		Count:        len(transactions),
 		Summary:      summarize(transactions),
 		Spending:     spendingByCategory(transactions),
 		Balance:      runningBalance(transactions),
 	}
 }
+
+// isArchived is only asked of the entries of a month: a month that is not empty
+// is closed as a whole.
+func isArchived(transaction Transaction) bool { return transaction.Archived } //nolint:gocritic // signature of slices
 
 func (f *Filter) apply(transactions []Transaction) []Transaction {
 	search := strings.ToLower(strings.TrimSpace(f.Search))

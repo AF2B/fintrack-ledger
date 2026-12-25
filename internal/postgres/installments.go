@@ -29,7 +29,7 @@ ORDER BY plan_id, installment_number`
 	selectPlan = `
 SELECT ` + transactionColumns + `
 FROM transactions
-WHERE owner_id = $1 AND plan_id = $2
+WHERE owner_id = $1 AND plan_id = $2 AND archive_id IS NULL
 ORDER BY occurred_on, id`
 
 	settleInstallment = `
@@ -45,7 +45,7 @@ WHERE owner_id = $1 AND id = $2`
 
 	deleteInstallments = `DELETE FROM transactions WHERE owner_id = $1 AND id = ANY($2)`
 
-	deletePlan = `DELETE FROM transactions WHERE owner_id = $1 AND plan_id = $2`
+	deletePlan = `DELETE FROM transactions WHERE owner_id = $1 AND plan_id = $2 AND archive_id IS NULL`
 )
 
 // CreatePlan records the installments of one plan, in order.
@@ -60,6 +60,13 @@ func (s *Store) CreatePlan(
 	}
 	err = s.write(ctx, owner, func(tx pgx.Tx) error {
 		if err := checkCategory(ctx, tx, owner, installments[0].Category); err != nil {
+			return err
+		}
+		months := make([]calendar.Month, len(installments))
+		for index := range installments {
+			months[index] = installments[index].Date.Month()
+		}
+		if err := checkOpen(ctx, tx, owner, months...); err != nil {
 			return err
 		}
 		batch := &pgx.Batch{}
@@ -96,6 +103,9 @@ func (s *Store) SettlePlan(
 	today calendar.Date,
 ) error {
 	err := s.changePlan(ctx, owner, planID, func(tx pgx.Tx, plan []ledger.Transaction) error {
+		if err := checkOpen(ctx, tx, owner, today.Month()); err != nil {
+			return err
+		}
 		settlement, err := ledger.Settle(plan, today)
 		if err != nil {
 			return err
@@ -122,6 +132,9 @@ func (s *Store) AnticipateInstallment(
 	today calendar.Date,
 ) error {
 	err := s.changePlan(ctx, owner, planID, func(tx pgx.Tx, plan []ledger.Transaction) error {
+		if err := checkOpen(ctx, tx, owner, today.Month()); err != nil {
+			return err
+		}
 		next, err := ledger.Anticipate(plan, today)
 		if err != nil {
 			return err
@@ -136,7 +149,7 @@ func (s *Store) AnticipateInstallment(
 	return nil
 }
 
-// DeletePlan removes a plan with all of its installments.
+// DeletePlan removes the installments of a plan that are not in a closed month.
 func (s *Store) DeletePlan(
 	ctx context.Context,
 	owner ledger.OwnerID,
@@ -152,7 +165,8 @@ func (s *Store) DeletePlan(
 	return nil
 }
 
-// changePlan reads a plan and changes it in the same transaction.
+// changePlan reads the installments of a plan that are not in a closed month and
+// changes them in the same transaction.
 func (s *Store) changePlan(
 	ctx context.Context,
 	owner ledger.OwnerID,

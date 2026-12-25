@@ -30,6 +30,8 @@ var (
 	notFound        = problem{http.StatusNotFound, "not_found", "The resource does not exist"}
 	duplicate       = problem{http.StatusConflict, "duplicate", "The resource already exists"}
 	nothingAhead    = problem{http.StatusConflict, "nothing_ahead", "The plan has no installment ahead"}
+	monthClosed     = problem{http.StatusConflict, "month_closed", "The month is closed"}
+	monthEmpty      = problem{http.StatusConflict, "month_empty", "The month has no entries"}
 	invalidRequest  = problem{http.StatusBadRequest, "invalid_request", "The request cannot be read"}
 	invalidValue    = problem{http.StatusUnprocessableEntity, "invalid_value", "Some values are not valid"}
 	tooLarge        = problem{http.StatusRequestEntityTooLarge, "too_large", "The request is too large"}
@@ -68,6 +70,10 @@ func classify(cause error) problem {
 		return duplicate
 	case errors.Is(cause, ledger.ErrNothingAhead):
 		return nothingAhead
+	case errors.Is(cause, ledger.ErrMonthClosed):
+		return monthClosed
+	case errors.Is(cause, ledger.ErrNothingToSave):
+		return monthEmpty
 	case errors.Is(cause, ledger.ErrInvalid):
 		return invalidValue
 	default:
