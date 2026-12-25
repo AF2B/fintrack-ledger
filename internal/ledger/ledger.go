@@ -1,0 +1,97 @@
+// Package ledger holds the rules of the entries a person records: income,
+// expenses and what is derived from them. It does no I/O and reads no clock.
+package ledger
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+
+	"github.com/AF2B/fintrack-domain/calendar"
+	"github.com/AF2B/fintrack-domain/category"
+	"github.com/AF2B/fintrack-domain/flow"
+	"github.com/AF2B/fintrack-domain/money"
+)
+
+const (
+	maxDescriptionLength = 200
+	maxNoteLength        = 1000
+)
+
+// Errors a caller can compare.
+var (
+	ErrNotFound = errors.New("not found")
+	ErrInvalid  = errors.New("invalid value")
+)
+
+// OwnerID identifies the person the data belongs to.
+type OwnerID uuid.UUID
+
+// Entry is what a person writes about one movement of money.
+type Entry struct {
+	Description string         `json:"description"`
+	Category    category.ID    `json:"category"`
+	Direction   flow.Direction `json:"direction"`
+	Amount      money.Cents    `json:"amount_cents"`
+	Date        calendar.Date  `json:"date"`
+	Note        string         `json:"note"`
+}
+
+// Transaction is a stored entry.
+type Transaction struct {
+	Entry
+
+	ID uuid.UUID `json:"id"`
+}
+
+// Normalized returns a copy of the entry without surrounding spaces, or an error that
+// joins one [FieldError] per invalid field.
+func (e *Entry) Normalized() (*Entry, error) {
+	normalized := *e
+	normalized.Description = strings.TrimSpace(e.Description)
+	normalized.Note = strings.TrimSpace(e.Note)
+
+	err := errors.Join(
+		checkText("description", normalized.Description, maxDescriptionLength),
+		check(utf8.RuneCountInString(normalized.Note) <= maxNoteLength, "note"),
+		check(e.Category != category.ID{}, "category"),
+		check(e.Direction != 0, "direction"),
+		checkAmount("amount_cents", e.Amount),
+		check(!e.Date.IsZero(), "date"),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &normalized, nil
+}
+
+// FieldError reports the invalid field of an input. It matches [ErrInvalid].
+type FieldError struct {
+	Field string
+}
+
+// Error names the field, never its value: it may be personal.
+func (e *FieldError) Error() string {
+	return fmt.Sprintf("%v: %s", ErrInvalid, e.Field)
+}
+
+// Unwrap makes the error match [ErrInvalid].
+func (*FieldError) Unwrap() error { return ErrInvalid }
+
+func checkText(field, text string, limit int) error {
+	return check(text != "" && utf8.RuneCountInString(text) <= limit, field)
+}
+
+func checkAmount(field string, amount money.Cents) error {
+	return check(amount > 0 && amount <= money.MaxAmount, field)
+}
+
+func check(valid bool, field string) error {
+	if valid {
+		return nil
+	}
+	return &FieldError{Field: field}
+}
