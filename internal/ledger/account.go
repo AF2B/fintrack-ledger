@@ -37,6 +37,12 @@ type AccountBalance struct {
 	Balance money.Cents `json:"balance_cents"`
 }
 
+// HasStatements reports whether the entries are paid by statement. A removed card
+// has none: its entries go back to being paid one by one.
+func (a *Account) HasStatements() bool {
+	return a.Card != nil && !a.Removed
+}
+
 // Normalized returns a copy without surrounding spaces, or an error that joins
 // one [FieldError] per invalid field.
 func (a AccountInput) Normalized() (AccountInput, error) {

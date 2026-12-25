@@ -228,3 +228,31 @@ func TestAPersonPaysTheStatementAndNotThePurchases(t *testing.T) {
 	next = read[upcoming](t, person.call(http.MethodGet, "/transactions/upcoming", nil, http.StatusOK))
 	require.Empty(t, next.Statements, "already paid")
 }
+
+func TestAnOverdueStatementStaysUntilItIsPaid(t *testing.T) {
+	type upcoming struct {
+		Expenses   []struct{ Description string }
+		Statements []struct {
+			DueOn   string `json:"due_on"`
+			Overdue bool
+		}
+	}
+	person := newPerson(t)
+	card, bank := person.createCard("Cartão", 5, 12), person.createAccount("Banco", 0)
+	person.call(http.MethodPost, "/transactions", entryIn(card, "saida", 300, "2026-04-01"), http.StatusCreated)
+	person.call(http.MethodPost, "/transactions", entryIn(card, "saida", 50, "2026-04-17"), http.StatusCreated)
+
+	next := read[upcoming](t, person.call(http.MethodGet, "/transactions/upcoming", nil, http.StatusOK))
+	require.Len(t, next.Statements, 1)
+	require.Equal(t, "2026-04-12", next.Statements[0].DueOn)
+	require.True(t, next.Statements[0].Overdue)
+	require.Empty(t, next.Expenses)
+
+	person.call(http.MethodPost, "/transfers", transfer(bank, card, 300, today), http.StatusNoContent)
+	next = read[upcoming](t, person.call(http.MethodGet, "/transactions/upcoming", nil, http.StatusOK))
+	require.Empty(t, next.Statements)
+
+	person.call(http.MethodDelete, "/accounts/"+card, nil, http.StatusNoContent)
+	next = read[upcoming](t, person.call(http.MethodGet, "/transactions/upcoming", nil, http.StatusOK))
+	require.Len(t, next.Expenses, 1, "nobody pays the statement of a removed card")
+}

@@ -87,7 +87,7 @@ func Upcoming(
 	byMonth := groupByMonth(transactions)
 	cards := make(map[uuid.UUID]bool, len(accounts))
 	for index := range accounts {
-		cards[accounts[index].ID] = accounts[index].Card != nil
+		cards[accounts[index].ID] = accounts[index].HasStatements()
 	}
 	expenses := make([]ExpectedEntry, 0, len(recurring))
 	for month := today.Month(); month.Compare(last.Month()) <= 0; month = month.AddMonths(1) {
@@ -104,19 +104,21 @@ func Upcoming(
 	return expenses
 }
 
-// StatementDue is a closed statement that a person is about to pay.
+// StatementDue is a closed statement that a person still has to pay.
 type StatementDue struct {
 	Account   uuid.UUID     `json:"account"`
 	Name      string        `json:"name"`
 	DueOn     calendar.Date `json:"due_on"`
 	Remaining money.Cents   `json:"remaining_cents"`
+	Overdue   bool          `json:"overdue"`
 }
 
-// UpcomingStatements lists the closed statements that are due from today until
-// [UpcomingDays] later and still need money, by day.
+// UpcomingStatements lists the closed statements that still need money and are due
+// until [UpcomingDays] after today, by day. An overdue one stays until it is paid or
+// is too old for [Card.Statements].
 //
 // Parameters:
-//   - today: first day
+//   - today: a statement due before it is overdue
 //   - accounts: every account of the owner
 //   - entries: every entry of the cards within [CardsWindow], in any order
 func UpcomingStatements(
@@ -133,13 +135,14 @@ func UpcomingStatements(
 	due := make([]StatementDue, 0, len(accounts))
 	for index := range accounts {
 		account := &accounts[index]
-		if account.Card == nil {
+		if !account.HasStatements() {
 			continue
 		}
 		for _, statement := range account.Card.Statements(today, account.Balance, byAccount[account.ID]) {
-			if statement.Remaining > 0 && statement.DueOn.Compare(today) >= 0 && statement.DueOn.Compare(last) <= 0 {
+			if statement.Remaining > 0 && statement.DueOn.Compare(last) <= 0 {
 				due = append(due, StatementDue{
-					Account: account.ID, Name: account.Name, DueOn: statement.DueOn, Remaining: statement.Remaining,
+					Account: account.ID, Name: account.Name, DueOn: statement.DueOn,
+					Remaining: statement.Remaining, Overdue: statement.DueOn.Compare(today) < 0,
 				})
 			}
 		}

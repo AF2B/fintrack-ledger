@@ -80,7 +80,7 @@ func (a *api) cardEntries(
 ) ([]ledger.Transaction, error) {
 	var cards []uuid.UUID // nil on purpose: most people have none, and then nothing is read
 	for index := range accounts {
-		if accounts[index].Card != nil {
+		if accounts[index].HasStatements() {
 			cards = append(cards, accounts[index].ID)
 		}
 	}
