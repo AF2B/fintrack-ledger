@@ -2,6 +2,7 @@ package ledger_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -59,5 +60,35 @@ func TestEmptyHistoryHasEmptyLists(t *testing.T) {
 
 	require.NotNil(t, history.Archives)
 	require.NotNil(t, history.Months)
+	require.NotNil(t, history.Years)
 	require.NotNil(t, history.Spending)
+}
+
+func TestYearsAreComparedByTheMonthsTheyHave(t *testing.T) {
+	archive := ledger.Archive{ID: uuid.New(), Name: "old.xlsx", Origin: ledger.Import}
+	january := calendar.MonthOf(time.Date(2025, time.January, 1, 0, 0, 0, 0, time.UTC))
+	total := func(month calendar.Month, direction flow.Direction, amount money.Cents) ledger.ArchivedTotal {
+		return ledger.ArchivedTotal{
+			ArchiveID: archive.ID, Month: month, Category: categoryID(t, "outro"),
+			Direction: direction, Amount: amount, Count: 1,
+		}
+	}
+
+	history := ledger.ViewHistory([]ledger.Archive{archive}, []ledger.ArchivedTotal{
+		total(january.AddMonths(12), flow.Income, 500),
+		total(january.AddMonths(11), flow.Expense, 100),
+		total(january, flow.Income, 1000),
+		total(january.AddMonths(5), flow.Expense, 100),
+	})
+
+	require.Equal(t, []ledger.YearHistory{
+		{
+			Year: 2025, MonthCount: 3, MonthlyIncome: 333, MonthlyExpense: 66,
+			Summary: ledger.Summary{Income: 1000, Expense: 200, Balance: 800, SpendingRate: 2000},
+		},
+		{
+			Year: 2026, MonthCount: 1, MonthlyIncome: 500,
+			Summary: ledger.Summary{Income: 500, Balance: 500},
+		},
+	}, history.Years)
 }
