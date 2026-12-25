@@ -54,6 +54,8 @@ type Plan struct {
 	Remaining      money.Cents    `json:"remaining_cents"`
 	Next           calendar.Month `json:"next_month"`
 	NextAmount     money.Cents    `json:"next_amount_cents"`
+	// Account is the one of the next installment.
+	Account uuid.UUID `json:"account,omitzero"`
 }
 
 // Plans is every open plan and how much of the future their expenses already take.
@@ -140,6 +142,7 @@ func newPlan(members, ahead []Transaction) Plan {
 		Remaining:      total(ahead),
 		Next:           next.Date.Month(),
 		NextAmount:     next.Amount,
+		Account:        next.Account,
 	}
 }
 

@@ -45,7 +45,7 @@ func FuzzWrittenFileReadsBack(f *testing.F) {
 		categories := ledger.AllCategories([]ledger.Category{pets})
 
 		var file bytes.Buffer
-		require.NoError(t, sheet.Write(&file, []ledger.Transaction{{Entry: *normalized}}, categories))
+		require.NoError(t, sheet.Write(&file, []ledger.Transaction{{Entry: *normalized}}, categories, nil))
 		entries, err := sheet.Read(file.Bytes(), fileName, categories, noSuggestions)
 
 		require.NoError(t, err)
@@ -148,4 +148,30 @@ func newFile(t *testing.T, name string, rows ...[]any) *bytes.Buffer {
 	content, err := file.WriteToBuffer()
 	require.NoError(t, err)
 	return content
+}
+
+func TestTheFileNamesTheAccountOfEachEntry(t *testing.T) {
+	bank := ledger.AccountBalance{ID: uuid.New(), Name: "Banco"}
+	day, err := calendar.ParseDate("2026-04-10")
+	require.NoError(t, err)
+	entry := ledger.Entry{
+		Description: "Mercado", Category: category.Other, Direction: flow.Expense, Amount: 1050, Date: day,
+	}
+	inBank := entry
+	inBank.Account = bank.ID
+	categories := ledger.AllCategories(nil)
+
+	var file bytes.Buffer
+	transactions := []ledger.Transaction{{Entry: inBank}, {Entry: entry}}
+	require.NoError(t, sheet.Write(&file, transactions, categories, []ledger.AccountBalance{bank}))
+	written, err := excelize.OpenReader(bytes.NewReader(file.Bytes()))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, written.Close()) })
+	accounts, err := written.GetCols(written.GetSheetName(0))
+	require.NoError(t, err)
+	require.Equal(t, []string{"Conta", "Banco"}, accounts[7][:2])
+
+	entries, err := sheet.Read(file.Bytes(), fileName, categories, noSuggestions)
+	require.NoError(t, err)
+	require.Equal(t, []ledger.Entry{entry, entry}, entries, "the account is chosen again on the way in")
 }

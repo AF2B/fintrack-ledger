@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/google/uuid"
 	"github.com/xuri/excelize/v2"
 
 	"github.com/AF2B/fintrack-domain/category"
@@ -21,7 +22,7 @@ const (
 
 	textWidth        = 28.0
 	firstWideColumn  = 2
-	lastEntryColumn  = 7
+	lastEntryColumn  = 8
 	lastTotalsColumn = 2
 )
 
@@ -30,16 +31,24 @@ type styles struct {
 	header, amount, date int
 }
 
+// names has what a person calls each category and each account.
+type names struct {
+	categories map[category.ID]string
+	accounts   map[uuid.UUID]string
+}
+
 // Write creates a file with a sheet of entries and a sheet of totals.
 //
 // Parameters:
 //   - output: receives the file
 //   - transactions: entries, in the order to write
 //   - categories: every category the entries may have, to write their names
+//   - accounts: every account of the owner, removed ones included
 func Write(
 	output io.Writer,
 	transactions []ledger.Transaction,
 	categories []ledger.Category,
+	accounts []ledger.AccountBalance,
 ) (err error) {
 	file := excelize.NewFile()
 	defer func() { err = errors.Join(err, file.Close()) }()
@@ -51,7 +60,7 @@ func Write(
 	if err := file.SetSheetName(defaultSheet, entriesSheet); err != nil {
 		return fmt.Errorf("name sheet: %w", err)
 	}
-	if err := writeEntries(file, looks, transactions, categories); err != nil {
+	if err := writeEntries(file, looks, transactions, namesOf(categories, accounts)); err != nil {
 		return fmt.Errorf("write entries: %w", err)
 	}
 	if err := writeSummary(file, looks, ledger.Summarize(transactions)); err != nil {
@@ -61,6 +70,20 @@ func Write(
 		return fmt.Errorf("write file: %w", err)
 	}
 	return nil
+}
+
+func namesOf(categories []ledger.Category, accounts []ledger.AccountBalance) names {
+	known := names{
+		categories: make(map[category.ID]string, len(categories)),
+		accounts:   make(map[uuid.UUID]string, len(accounts)),
+	}
+	for _, item := range categories {
+		known.categories[item.ID] = item.Label
+	}
+	for index := range accounts {
+		known.accounts[accounts[index].ID] = accounts[index].Name
+	}
+	return known
 }
 
 func newStyles(file *excelize.File) (styles, error) {
@@ -75,12 +98,8 @@ func writeEntries(
 	file *excelize.File,
 	looks styles,
 	transactions []ledger.Transaction,
-	categories []ledger.Category,
+	known names,
 ) error {
-	labels := make(map[category.ID]string, len(categories))
-	for _, known := range categories {
-		labels[known.ID] = known.Label
-	}
 	stream, err := file.NewStreamWriter(entriesSheet)
 	if err != nil {
 		return err
@@ -89,7 +108,7 @@ func writeEntries(
 		return err
 	}
 	header := headerRow(looks, headerNumber, headerDate, headerDescription,
-		headerCategory, headerDirection, headerAmount, headerNote)
+		headerCategory, headerDirection, headerAmount, headerNote, headerAccount)
 	if err := setRow(stream, firstLine, header); err != nil {
 		return err
 	}
@@ -99,10 +118,11 @@ func writeEntries(
 			index + 1,
 			excelize.Cell{StyleID: looks.date, Value: entry.Date.Time()},
 			entry.Description,
-			labels[entry.Category],
+			known.categories[entry.Category],
 			entry.Direction.Label(),
 			amountCell(looks, entry.Amount),
 			entry.Note,
+			known.accounts[entry.Account], // empty without an account
 		})
 		if err != nil {
 			return err

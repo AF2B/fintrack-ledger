@@ -22,6 +22,7 @@ const (
 	headerDirection   = "Tipo"
 	headerAmount      = "Valor"
 	headerNote        = "Notas"
+	headerAccount     = "Conta"
 )
 
 // centsPerReal converts to and from the unit shown in a cell.
