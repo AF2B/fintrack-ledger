@@ -42,15 +42,7 @@ func (s *Store) Categories(ctx context.Context, owner ledger.OwnerID) ([]ledger.
 	if err != nil {
 		return nil, fmt.Errorf("query categories: %w", err)
 	}
-	categories, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ledger.Category, error) {
-		var (
-			id     uuid.UUID
-			stored ledger.Category
-		)
-		err := row.Scan(&id, &stored.Label, &stored.Icon, &stored.Removed)
-		stored.ID = category.Custom(id)
-		return stored, err
-	})
+	categories, err := pgx.CollectRows(rows, scanCategory)
 	if err != nil {
 		return nil, fmt.Errorf("read categories: %w", err)
 	}
@@ -109,6 +101,16 @@ func checkCategory(
 		return &ledger.FieldError{Field: "category"}
 	}
 	return nil
+}
+
+func scanCategory(row pgx.CollectableRow) (ledger.Category, error) {
+	var (
+		id     uuid.UUID
+		stored ledger.Category
+	)
+	err := row.Scan(&id, &stored.Label, &stored.Icon, &stored.Removed)
+	stored.ID = category.Custom(id)
+	return stored, err
 }
 
 // duplicate translates the violation of a unique index.

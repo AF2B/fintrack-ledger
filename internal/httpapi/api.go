@@ -17,6 +17,7 @@ const (
 	// maxFileBytes limits everything sent in one request with files.
 	maxFileBytes     = 32 << 20
 	archivesPath     = "/archives"
+	backupPath       = "/backup"
 	readinessTimeout = 2 * time.Second
 )
 
@@ -38,6 +39,7 @@ type Store interface {
 	RecurringStore
 	ArchiveStore
 	FileStore
+	BackupStore
 }
 
 // Dependencies holds what the API needs. Every field is required.
@@ -80,6 +82,7 @@ func (a *api) routes() http.Handler {
 	a.recurringRoutes(mux)
 	a.archiveRoutes(mux)
 	a.fileRoutes(mux)
+	a.backupRoutes(mux)
 	return mux
 }
 
