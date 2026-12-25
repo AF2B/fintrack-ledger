@@ -64,6 +64,16 @@ func (o Origin) String() string {
 // MarshalText writes the origin as [Origin.String] does.
 func (o Origin) MarshalText() ([]byte, error) { return []byte(o.String()), nil }
 
+// UnmarshalText reads the origin as [ParseOrigin] does.
+func (o *Origin) UnmarshalText(text []byte) error {
+	parsed, err := ParseOrigin(string(text))
+	if err != nil {
+		return err
+	}
+	*o = parsed
+	return nil
+}
+
 // Archive is a closed month or an imported file.
 type Archive struct {
 	ID           uuid.UUID       `json:"id"`
