@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -14,7 +15,10 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/require"
 
+	"github.com/AF2B/fintrack-domain/calendar"
+
 	"github.com/AF2B/fintrack-ledger/internal/httpapi"
+	"github.com/AF2B/fintrack-ledger/internal/ledger"
 	"github.com/AF2B/fintrack-ledger/internal/logging"
 )
 
@@ -123,4 +127,30 @@ func TestRequestIDReplacesAnInvalidOne(t *testing.T) {
 	requestID, err := uuid.Parse(response.Header().Get("X-Request-ID"))
 	require.NoError(t, err)
 	require.Equal(t, uuid.Version(7), requestID.Version())
+}
+
+// slowStore answers only after the client is gone.
+type slowStore struct {
+	httpapi.Store
+}
+
+func (slowStore) Months(ctx context.Context, _ ledger.OwnerID) ([]calendar.Month, error) {
+	return nil, fmt.Errorf("query months: %w", ctx.Err())
+}
+
+func TestClientThatLeftIsNotAFailure(t *testing.T) {
+	logs := &bytes.Buffer{}
+	observer := &fakeObserver{}
+	handler := httpapi.New(httpapi.Dependencies{
+		Logger: logging.New(logs, logrus.ErrorLevel), Observer: observer, Store: slowStore{},
+	})
+	ctx, leave := context.WithCancel(t.Context())
+	leave()
+	request := httptest.NewRequestWithContext(ctx, http.MethodGet, "/months", http.NoBody)
+	request.Header.Set("X-Owner-ID", uuid.NewString())
+
+	handler.ServeHTTP(httptest.NewRecorder(), request)
+
+	require.Equal(t, []observation{{Route: "GET /months", Status: 499}}, observer.observations)
+	require.Empty(t, logs.String())
 }
