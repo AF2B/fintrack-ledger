@@ -39,6 +39,7 @@ var (
 	nothingAhead    = problem{http.StatusConflict, "nothing_ahead", "The plan has no installment ahead"}
 	monthClosed     = problem{http.StatusConflict, "month_closed", "The month is closed"}
 	monthEmpty      = problem{http.StatusConflict, "month_empty", "The month has no entries"}
+	receiptsFull    = problem{http.StatusConflict, "receipts_full", "There is no room for another receipt"}
 	invalidRequest  = problem{http.StatusBadRequest, "invalid_request", "The request cannot be read"}
 	invalidValue    = problem{http.StatusUnprocessableEntity, "invalid_value", "Some values are not valid"}
 	tooLarge        = problem{http.StatusRequestEntityTooLarge, "too_large", "The request is too large"}
@@ -113,6 +114,8 @@ func classify(cause error) problem {
 		return monthClosed
 	case errors.Is(cause, ledger.ErrNothingToSave):
 		return monthEmpty
+	case errors.Is(cause, ledger.ErrReceiptsFull):
+		return receiptsFull
 	case errors.Is(cause, ledger.ErrInvalid):
 		return invalidValue
 	default:

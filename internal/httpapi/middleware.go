@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
 
+	"github.com/AF2B/fintrack-ledger/internal/ledger"
 	"github.com/AF2B/fintrack-ledger/internal/logging"
 )
 
@@ -33,9 +34,12 @@ func (a *api) withMiddlewares(routes http.Handler) http.Handler {
 func limitBody(next http.Handler) http.Handler {
 	common := http.MaxBytesHandler(next, maxBodyBytes)
 	files := http.MaxBytesHandler(next, maxFileBytes)
+	receipt := http.MaxBytesHandler(next, ledger.MaxReceiptBytes)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case archivesPath, backupPath, reviewPath, batchPath:
+		switch path := r.URL.Path; {
+		case isReceipt(path):
+			receipt.ServeHTTP(w, r)
+		case path == archivesPath, path == backupPath, path == reviewPath, path == batchPath:
 			files.ServeHTTP(w, r)
 		default:
 			common.ServeHTTP(w, r)

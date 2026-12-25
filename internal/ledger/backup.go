@@ -19,6 +19,7 @@ type Backup struct {
 	Transfers    []Transfer          `json:"transfers"`
 	Archives     []Archive           `json:"archives"`
 	Transactions []BackupTransaction `json:"transactions"`
+	Receipts     []Receipt           `json:"receipts"`
 }
 
 // BackupTransaction is an entry with every link it has.
@@ -38,6 +39,7 @@ func (b *Backup) Validate() error {
 		accounts:     map[uuid.UUID]bool{uuid.Nil: true}, // no account is always accepted
 		archives:     make(map[uuid.UUID]*Archive, len(b.Archives)),
 		closedMonths: make(map[calendar.Month]bool, len(b.Archives)),
+		unproved:     make(map[uuid.UUID]bool, len(b.Transactions)),
 	}
 	for _, builtin := range category.Builtins() {
 		rules.categories[builtin.ID] = true
@@ -50,6 +52,7 @@ func (b *Backup) Validate() error {
 		checkItems("archives", b.Archives, rules.acceptsArchive),
 		checkItems("recurring", b.Recurring, rules.acceptsRecurring),
 		checkItems("transactions", b.Transactions, rules.acceptsTransaction),
+		checkItems("receipts", b.Receipts, rules.acceptsReceipt),
 	)
 }
 
@@ -74,6 +77,9 @@ type backupRules struct {
 	accounts     map[uuid.UUID]bool
 	archives     map[uuid.UUID]*Archive
 	closedMonths map[calendar.Month]bool
+	// unproved has the entries that no receipt refers to so far.
+	unproved     map[uuid.UUID]bool
+	receiptBytes int
 }
 
 func (r *backupRules) acceptsCategory(item *Category) bool {
@@ -128,6 +134,7 @@ func (r *backupRules) acceptsRecurring(item *Recurring) bool {
 }
 
 func (r *backupRules) acceptsTransaction(item *BackupTransaction) bool {
+	r.unproved[item.ID] = true
 	_, err := item.Normalized()
 	return err == nil &&
 		item.ID != uuid.Nil &&
@@ -136,6 +143,17 @@ func (r *backupRules) acceptsTransaction(item *BackupTransaction) bool {
 		(item.RecurringID == nil) == (item.RecurringMonth == nil) &&
 		isPlaced(item.Installment) &&
 		r.acceptsPlace(item)
+}
+
+func (r *backupRules) acceptsReceipt(item *Receipt) bool {
+	_, err := item.Format()
+	r.receiptBytes += len(item.Content)
+	if err != nil || !r.unproved[item.TransactionID] ||
+		len(item.Content) > MaxReceiptBytes || r.receiptBytes > MaxReceiptsBytes {
+		return false
+	}
+	delete(r.unproved, item.TransactionID)
+	return true
 }
 
 // acceptsPlace keeps the rule that a closed month has no open entry.

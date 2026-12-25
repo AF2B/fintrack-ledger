@@ -54,6 +54,8 @@ type Transaction struct {
 	ID          uuid.UUID    `json:"id"`
 	Installment *Installment `json:"installment,omitempty"`
 	Archived    bool         `json:"-"`
+	// HasReceipt tells that a file proves the entry, see [Receipt].
+	HasReceipt bool `json:"has_receipt,omitempty"`
 }
 
 // Normalized returns a copy of the entry without surrounding spaces, or an error that

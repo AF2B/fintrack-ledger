@@ -19,7 +19,9 @@ import (
 
 const (
 	transactionColumns = `id, description, category, direction, amount_cents, occurred_on, note, account_id,
-    plan_id, installment_number, installment_count, archive_id IS NOT NULL`
+    plan_id, installment_number, installment_count, archive_id IS NOT NULL,
+    EXISTS (SELECT FROM receipts
+        WHERE receipts.owner_id = transactions.owner_id AND receipts.transaction_id = transactions.id)`
 
 	selectMonths = `
 SELECT ` + transactionColumns + `
@@ -481,7 +483,7 @@ func scanTransaction(row pgx.CollectableRow) (ledger.Transaction, error) {
 	err := row.Scan(
 		&stored.ID, &stored.Description, &categoryCode, &directionCode,
 		&stored.Amount, &occurredOn, &stored.Note, &accountID, &planID, &number, &count,
-		&stored.Archived,
+		&stored.Archived, &stored.HasReceipt,
 	)
 	if err != nil {
 		return ledger.Transaction{}, err
