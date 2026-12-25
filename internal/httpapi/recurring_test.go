@@ -44,6 +44,25 @@ func TestRecurringEntriesAreAppliedOnce(t *testing.T) {
 	require.Equal(t, "2026-05", listed[1].LastMonth)
 }
 
+func TestRecurringIgnoresEntriesThatOnlyLookAlike(t *testing.T) {
+	person := newPerson(t)
+	transfer := recurringEntry("Transferência", 10000, 10)
+	person.call(http.MethodPost, "/recurring", transfer, http.StatusCreated)
+	transfer["direction"] = "entrada"
+	person.call(http.MethodPost, "/recurring", transfer, http.StatusCreated)
+	person.call(http.MethodPost, "/recurring", recurringEntry("Aluguel", 150000, 5), http.StatusCreated)
+
+	// The month has the same rent only in an imported file, which is history.
+	person.call(http.MethodPost, "/transactions", entry("Aluguel", "moradia", "saida", 150000, "2026-04-05"), http.StatusCreated)
+	file := person.call(http.MethodGet, "/months/2026-04/export", nil, http.StatusOK)
+	person.call(http.MethodDelete, "/transactions", nil, http.StatusNoContent)
+	person.upload(http.StatusNoContent, map[string][]byte{"antigo.xlsx": file})
+
+	require.Equal(t, 3, person.apply("/recurring", "2026-04"))
+	require.Zero(t, person.apply("/recurring", "2026-04"))
+	require.Equal(t, 3, person.month("2026-04").Count)
+}
+
 func TestChangeAndDeleteRecurring(t *testing.T) {
 	person := newPerson(t)
 	created := read[recurringBody](t, person.call(

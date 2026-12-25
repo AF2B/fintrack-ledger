@@ -44,7 +44,8 @@ RETURNING id`
 
 	deleteRecurring = `DELETE FROM recurring_entries WHERE owner_id = $1 AND id = $2 RETURNING id`
 
-	// applyRecurring also skips an entry that a person typed by hand.
+	// applyRecurring also skips an entry that a person typed by hand. The entries
+	// of an imported file do not count: they are not in the month.
 	applyRecurring = `
 INSERT INTO transactions (
     owner_id, recurring_id, recurring_month,
@@ -53,7 +54,8 @@ INSERT INTO transactions (
 SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9
 WHERE NOT EXISTS (
     SELECT 1 FROM transactions
-    WHERE owner_id = $1 AND description = $4 AND category = $5 AND amount_cents = $7 AND occurred_on = $8
+    WHERE owner_id = $1 AND description = $4 AND category = $5 AND direction = $6
+      AND amount_cents = $7 AND occurred_on = $8 AND archive_id IS NULL
 )
 ON CONFLICT (owner_id, recurring_id, recurring_month) WHERE recurring_id IS NOT NULL DO NOTHING`
 
