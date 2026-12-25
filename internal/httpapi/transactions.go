@@ -42,18 +42,17 @@ func (a *api) transactionRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /transactions", a.owned(a.handleClear))
 }
 
-// handleMonths lists the months a person can open: the current one, always, and
-// every month with entries.
+// handleMonths lists the months a person can open: the current one and the next,
+// to plan it, always, and every month with entries.
 func (a *api) handleMonths(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
 	months, err := a.store.Months(r.Context(), owner)
 	if err != nil {
 		return err
 	}
 	current := a.today().Month()
-	if !slices.Contains(months, current) {
-		months = append(months, current)
-		slices.SortFunc(months, func(left, right calendar.Month) int { return right.Compare(left) })
-	}
+	months = append(months, current, current.AddMonths(1))
+	slices.SortFunc(months, func(left, right calendar.Month) int { return right.Compare(left) })
+	months = slices.Compact(months)
 	a.writeJSON(w, r, http.StatusOK, struct {
 		Current calendar.Month   `json:"current"`
 		Months  []calendar.Month `json:"months"`
