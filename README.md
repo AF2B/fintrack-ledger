@@ -92,7 +92,7 @@ leaves doubt goes to Outro.
 | `/months`, `/transactions` | the entries of a month, with totals, spending by category, totals of each tag and daily balance. A tag is a `#word` in the note |
 | `POST /transactions/category`, `/delete`, `/restore` | changes the category of several entries, deletes them or takes them back: all or none |
 | `GET /months/forecast` | balance of the next 6 months, from what is recorded or repeats every month |
-| `GET /transactions/upcoming` | expenses of the next 7 days, recorded or not, and the statements of credit cards still to be paid. What goes to a card is only in its statement |
+| `GET /transactions/upcoming` | expenses of the next 7 days, recorded or not, and the statements of credit cards still to be paid, overdue ones included. What goes to a card is only in its statement |
 | `POST /transactions/{id}/restore` | takes back an entry deleted in the last 10 minutes |
 | `/transactions/{id}/receipt` | the picture or the PDF that proves an entry, up to 2 MB each and 20 MB per person |
 | `/accounts`, `POST /transactions/account` | where the money is, with what each account has today; moves several entries to one |
