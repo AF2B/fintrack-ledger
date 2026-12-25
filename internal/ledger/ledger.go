@@ -44,7 +44,8 @@ type Entry struct {
 type Transaction struct {
 	Entry
 
-	ID uuid.UUID `json:"id"`
+	ID          uuid.UUID    `json:"id"`
+	Installment *Installment `json:"installment,omitempty"`
 }
 
 // Normalized returns a copy of the entry without surrounding spaces, or an error that

@@ -29,6 +29,7 @@ var (
 	unauthenticated = problem{http.StatusUnauthorized, "unauthenticated", "The request has no owner"}
 	notFound        = problem{http.StatusNotFound, "not_found", "The resource does not exist"}
 	duplicate       = problem{http.StatusConflict, "duplicate", "The resource already exists"}
+	nothingAhead    = problem{http.StatusConflict, "nothing_ahead", "The plan has no installment ahead"}
 	invalidRequest  = problem{http.StatusBadRequest, "invalid_request", "The request cannot be read"}
 	invalidValue    = problem{http.StatusUnprocessableEntity, "invalid_value", "Some values are not valid"}
 	tooLarge        = problem{http.StatusRequestEntityTooLarge, "too_large", "The request is too large"}
@@ -65,6 +66,8 @@ func classify(cause error) problem {
 		return notFound
 	case errors.Is(cause, ledger.ErrDuplicate):
 		return duplicate
+	case errors.Is(cause, ledger.ErrNothingAhead):
+		return nothingAhead
 	case errors.Is(cause, ledger.ErrInvalid):
 		return invalidValue
 	default:

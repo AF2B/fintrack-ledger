@@ -16,7 +16,8 @@ import (
 )
 
 const (
-	transactionColumns = `id, description, category, direction, amount_cents, occurred_on, note`
+	transactionColumns = `id, description, category, direction, amount_cents, occurred_on, note,
+    plan_id, installment_number, installment_count`
 
 	selectMonth = `
 SELECT ` + transactionColumns + `
@@ -172,10 +173,12 @@ func scanTransaction(row pgx.CollectableRow) (ledger.Transaction, error) {
 		stored                      ledger.Transaction
 		categoryCode, directionCode string
 		occurredOn                  time.Time
+		planID                      *uuid.UUID
+		number, count               *int
 	)
 	err := row.Scan(
 		&stored.ID, &stored.Description, &categoryCode, &directionCode,
-		&stored.Amount, &occurredOn, &stored.Note,
+		&stored.Amount, &occurredOn, &stored.Note, &planID, &number, &count,
 	)
 	if err != nil {
 		return ledger.Transaction{}, err
@@ -187,5 +190,8 @@ func scanTransaction(row pgx.CollectableRow) (ledger.Transaction, error) {
 		return ledger.Transaction{}, err
 	}
 	stored.Date = calendar.DateOf(occurredOn)
+	if planID != nil && number != nil && count != nil {
+		stored.Installment = &ledger.Installment{PlanID: *planID, Number: *number, Count: *count}
+	}
 	return stored, nil
 }
