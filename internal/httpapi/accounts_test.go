@@ -165,6 +165,9 @@ func TestACardHasStatements(t *testing.T) {
 	person.call(http.MethodPost, "/transactions", entryIn(card, "saida", 50, "2026-04-10"), http.StatusCreated)
 	person.call(http.MethodPost, "/transactions", entryIn(bank, "saida", 7, today), http.StatusCreated)
 
+	plans := read[struct{ Plans []struct{ Account string } }](t, person.call(http.MethodGet, "/installment-plans", nil, http.StatusOK))
+	require.Equal(t, card, plans.Plans[0].Account)
+
 	path := "/accounts/" + card + "/statements"
 	statements := read[[]struct {
 		ClosesOn string `json:"closes_on"`

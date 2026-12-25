@@ -156,8 +156,12 @@ func (a *api) writeSheet(
 	if err != nil {
 		return err
 	}
+	accounts, err := a.store.Accounts(r.Context(), owner, a.today())
+	if err != nil {
+		return err
+	}
 	var file bytes.Buffer
-	if err := sheet.Write(&file, transactions, categories); err != nil {
+	if err := sheet.Write(&file, transactions, categories, accounts); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", sheetMediaType)
