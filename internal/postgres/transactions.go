@@ -17,18 +17,23 @@ import (
 
 const (
 	transactionColumns = `id, description, category, direction, amount_cents, occurred_on, note,
-    plan_id, installment_number, installment_count`
+    plan_id, installment_number, installment_count, archive_id IS NOT NULL`
 
 	selectMonth = `
 SELECT ` + transactionColumns + `
 FROM transactions
-WHERE owner_id = $1 AND occurred_on >= $2 AND occurred_on < $3
+WHERE owner_id = $1 AND occurred_on >= $2 AND occurred_on < $3 AND ` + ofMonths + `
 ORDER BY occurred_on, id`
+
+	// ofMonths leaves out the entries of imported files: they are history only.
+	ofMonths = `(archive_id IS NULL OR archive_id IN (
+    SELECT id FROM archives WHERE owner_id = $1 AND month IS NOT NULL
+))`
 
 	selectMonths = `
 SELECT DISTINCT date_trunc('month', occurred_on)::date AS month
 FROM transactions
-WHERE owner_id = $1
+WHERE owner_id = $1 AND ` + ofMonths + `
 ORDER BY month DESC`
 
 	insertTransaction = `
@@ -40,11 +45,13 @@ RETURNING id`
 UPDATE transactions
 SET description = $3, category = $4, direction = $5, amount_cents = $6, occurred_on = $7, note = $8
 WHERE owner_id = $1 AND id = $2
-RETURNING id`
+`
 
-	deleteTransaction = `DELETE FROM transactions WHERE owner_id = $1 AND id = $2 RETURNING id`
+	selectPlace = `SELECT archive_id FROM transactions WHERE owner_id = $1 AND id = $2`
 
-	deleteTransactions = `DELETE FROM transactions WHERE owner_id = $1`
+	deleteTransaction = `DELETE FROM transactions WHERE owner_id = $1 AND id = $2`
+
+	deleteTransactions = `DELETE FROM transactions WHERE owner_id = $1 AND archive_id IS NULL`
 )
 
 // Month returns every entry of a month, sorted by day.
@@ -93,6 +100,9 @@ func (s *Store) Create(
 		if err := checkCategory(ctx, tx, owner, entry.Category); err != nil {
 			return err
 		}
+		if err := checkOpen(ctx, tx, owner, entry.Date.Month()); err != nil {
+			return err
+		}
 		return tx.QueryRow(ctx, insertTransaction, entryArguments(entry, uuid.UUID(owner))...).Scan(&created.ID)
 	})
 	if err != nil {
@@ -109,7 +119,8 @@ func (s *Store) Create(
 //   - id: entry to change
 //   - entry: new content, already normalized
 //
-// The error is [ledger.ErrNotFound] when the owner has no such entry.
+// The error is [ledger.ErrNotFound] when the owner has no such entry, and
+// [ledger.ErrMonthClosed] when either month is closed.
 func (s *Store) Update(
 	ctx context.Context,
 	owner ledger.OwnerID,
@@ -120,7 +131,14 @@ func (s *Store) Update(
 		if err := checkCategory(ctx, tx, owner, entry.Category); err != nil {
 			return err
 		}
-		return notFound(tx.QueryRow(ctx, updateTransaction, entryArguments(entry, uuid.UUID(owner), id)...).Scan(&id))
+		if err := checkEditable(ctx, tx, owner, id); err != nil {
+			return err
+		}
+		if err := checkOpen(ctx, tx, owner, entry.Date.Month()); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, updateTransaction, entryArguments(entry, uuid.UUID(owner), id)...)
+		return err
 	})
 	if err != nil {
 		return fmt.Errorf("update transaction: %w", err)
@@ -136,7 +154,11 @@ func (s *Store) Delete(
 	id uuid.UUID,
 ) error {
 	err := s.write(ctx, owner, func(tx pgx.Tx) error {
-		return notFound(tx.QueryRow(ctx, deleteTransaction, uuid.UUID(owner), id).Scan(&id))
+		if err := checkEditable(ctx, tx, owner, id); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, deleteTransaction, uuid.UUID(owner), id)
+		return err
 	})
 	if err != nil {
 		return fmt.Errorf("delete transaction: %w", err)
@@ -144,7 +166,7 @@ func (s *Store) Delete(
 	return nil
 }
 
-// Clear removes every entry of the owner.
+// Clear removes every entry of the owner that is not archived.
 func (s *Store) Clear(ctx context.Context, owner ledger.OwnerID) error {
 	err := s.write(ctx, owner, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, deleteTransactions, uuid.UUID(owner))
@@ -152,6 +174,23 @@ func (s *Store) Clear(ctx context.Context, owner ledger.OwnerID) error {
 	})
 	if err != nil {
 		return fmt.Errorf("clear transactions: %w", err)
+	}
+	return nil
+}
+
+// checkEditable refuses an entry that does not exist or is archived.
+func checkEditable(
+	ctx context.Context,
+	tx pgx.Tx,
+	owner ledger.OwnerID,
+	id uuid.UUID,
+) error {
+	var archiveID *uuid.UUID
+	if err := tx.QueryRow(ctx, selectPlace, uuid.UUID(owner), id).Scan(&archiveID); err != nil {
+		return notFound(err)
+	}
+	if archiveID != nil {
+		return ledger.ErrMonthClosed
 	}
 	return nil
 }
@@ -179,6 +218,7 @@ func scanTransaction(row pgx.CollectableRow) (ledger.Transaction, error) {
 	err := row.Scan(
 		&stored.ID, &stored.Description, &categoryCode, &directionCode,
 		&stored.Amount, &occurredOn, &stored.Note, &planID, &number, &count,
+		&stored.Archived,
 	)
 	if err != nil {
 		return ledger.Transaction{}, err
