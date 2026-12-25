@@ -147,3 +147,44 @@ func TestATransferIsSentOnceAndRespectsAClosedMonth(t *testing.T) {
 	person.call(http.MethodDelete, "/transfers/"+id, nil, http.StatusConflict)
 	require.Equal(t, map[string]int{"Banco": -5, "Carteira": 5}, person.balances())
 }
+
+func (p person) createCard(name string, closingDay, dueDay int) string {
+	p.t.Helper()
+	card := object{"closing_day": closingDay, "due_day": dueDay}
+	return read[accountBody](p.t, p.call(
+		http.MethodPost, "/accounts", object{"name": name, "initial_cents": 0, "card": card}, http.StatusCreated,
+	)).ID
+}
+
+func TestACardHasStatements(t *testing.T) {
+	person := newPerson(t)
+	card, bank := person.createCard("Cartão", 10, 17), person.createAccount("Banco", 0)
+	plan := entryIn(card, "saida", 900, "2026-04-09")
+	plan["installments"] = 3
+	person.call(http.MethodPost, "/installment-plans", plan, http.StatusCreated)
+	person.call(http.MethodPost, "/transactions", entryIn(card, "saida", 50, "2026-04-10"), http.StatusCreated)
+	person.call(http.MethodPost, "/transactions", entryIn(bank, "saida", 7, today), http.StatusCreated)
+
+	path := "/accounts/" + card + "/statements"
+	statements := read[[]struct {
+		ClosesOn string `json:"closes_on"`
+		DueOn    string `json:"due_on"`
+		Amount   int    `json:"amount_cents"`
+		Closed   bool
+	}](t, person.call(http.MethodGet, path, nil, http.StatusOK))
+	amounts := make([]int, len(statements))
+	for index, statement := range statements {
+		amounts[index] = statement.Amount
+	}
+	require.Equal(t, []int{0, 300, 350, 300, 0, 0}, amounts)
+	require.True(t, statements[1].Closed)
+	require.Equal(t, "2026-05-10", statements[2].ClosesOn)
+	require.Equal(t, "2026-05-17", statements[2].DueOn)
+
+	require.JSONEq(t, "[]", string(person.call(http.MethodGet, "/accounts/"+bank+"/statements", nil, http.StatusOK)))
+	person.another().call(http.MethodGet, path, nil, http.StatusNotFound)
+	wrong := object{"name": "x", "initial_cents": 0, "card": object{"closing_day": 32, "due_day": 0}}
+	person.call(http.MethodPost, "/accounts", wrong, http.StatusUnprocessableEntity)
+	person.call(http.MethodPut, "/accounts/"+card, object{"name": "Conta", "initial_cents": 0}, http.StatusNoContent)
+	require.JSONEq(t, "[]", string(person.call(http.MethodGet, path, nil, http.StatusOK)))
+}

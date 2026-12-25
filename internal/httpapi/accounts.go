@@ -22,6 +22,8 @@ type AccountStore interface {
 	UpdateAccount(ctx context.Context, owner ledger.OwnerID, id uuid.UUID, input ledger.AccountInput) error
 	RemoveAccount(ctx context.Context, owner ledger.OwnerID, id uuid.UUID) error
 	SetAccount(ctx context.Context, owner ledger.OwnerID, ids []uuid.UUID, account uuid.UUID) error
+	Card(ctx context.Context, owner ledger.OwnerID, account uuid.UUID) (*ledger.Card, error)
+	AccountEntries(ctx context.Context, owner ledger.OwnerID, account uuid.UUID, first, last calendar.Month) ([]ledger.Transaction, error)
 	LatestTransfers(ctx context.Context, owner ledger.OwnerID, limit int) ([]ledger.Transfer, error)
 	CreateTransfer(ctx context.Context, owner ledger.OwnerID, requestID *uuid.UUID, input *ledger.TransferInput) error
 	DeleteTransfer(ctx context.Context, owner ledger.OwnerID, id uuid.UUID) error
@@ -32,6 +34,7 @@ func (a *api) accountRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /accounts", a.owned(a.handleCreateAccount))
 	mux.HandleFunc("PUT /accounts/{id}", a.owned(a.handleUpdateAccount))
 	mux.HandleFunc("DELETE /accounts/{id}", a.owned(a.handleRemoveAccount))
+	mux.HandleFunc("GET /accounts/{id}/statements", a.owned(a.handleStatements))
 	mux.HandleFunc("POST /transactions/account", a.owned(a.handleSetAccount))
 	mux.HandleFunc("GET /transfers", a.owned(a.handleTransfers))
 	mux.HandleFunc("POST /transfers", a.owned(a.handleCreateTransfer))
@@ -91,6 +94,29 @@ func (a *api) handleRemoveAccount(w http.ResponseWriter, r *http.Request, owner 
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// handleStatements answers an empty list for an account that is not a card.
+func (a *api) handleStatements(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	card, err := a.store.Card(r.Context(), owner, id)
+	if err != nil {
+		return err
+	}
+	if card == nil {
+		a.writeJSON(w, r, http.StatusOK, []ledger.Statement{})
+		return nil
+	}
+	first, last := card.Window(a.today())
+	entries, err := a.store.AccountEntries(r.Context(), owner, id, first, last)
+	if err != nil {
+		return err
+	}
+	a.writeJSON(w, r, http.StatusOK, card.Statements(a.today(), entries))
 	return nil
 }
 

@@ -11,12 +11,13 @@ import (
 
 	"github.com/AF2B/fintrack-domain/calendar"
 	"github.com/AF2B/fintrack-domain/flow"
+	"github.com/AF2B/fintrack-domain/money"
 
 	"github.com/AF2B/fintrack-ledger/internal/ledger"
 )
 
 const (
-	accountColumns = `id, name, initial_cents, removed`
+	accountColumns = `id, name, initial_cents, removed, closing_day, due_day`
 
 	selectAccounts = `
 SELECT ` + accountColumns + `
@@ -40,13 +41,13 @@ WHERE owner_id = $1
 ORDER BY lower(name), id`
 
 	insertAccount = `
-INSERT INTO accounts (owner_id, name, initial_cents)
-VALUES ($1, $2, $3)
+INSERT INTO accounts (owner_id, name, initial_cents, closing_day, due_day)
+VALUES ($1, $2, $3, $4, $5)
 RETURNING id`
 
 	updateAccount = `
 UPDATE accounts
-SET name = $3, initial_cents = $4
+SET name = $3, initial_cents = $4, closing_day = $5, due_day = $6
 WHERE owner_id = $1 AND id = $2 AND NOT removed
 RETURNING id`
 
@@ -55,6 +56,14 @@ UPDATE accounts
 SET removed = true
 WHERE owner_id = $1 AND id = $2 AND NOT removed
 RETURNING id`
+
+	selectCard = `SELECT closing_day, due_day FROM accounts WHERE owner_id = $1 AND id = $2`
+
+	selectAccountEntries = `
+SELECT ` + transactionColumns + `
+FROM transactions
+WHERE owner_id = $1 AND account_id = $2 AND occurred_on >= $3 AND occurred_on < $4
+ORDER BY occurred_on, id`
 
 	countAccounts = `SELECT count(*) FROM accounts WHERE owner_id = $1 AND id = ANY($2)`
 
@@ -77,9 +86,9 @@ func (s *Store) Accounts(
 		return nil, fmt.Errorf("query accounts: %w", err)
 	}
 	accounts, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ledger.AccountBalance, error) {
-		var stored ledger.AccountBalance
-		err := row.Scan(&stored.ID, &stored.Name, &stored.Initial, &stored.Removed, &stored.Balance)
-		return stored, err
+		var balance money.Cents
+		account, err := scanAccountWith(row, &balance)
+		return ledger.AccountBalance{Account: account, Balance: balance}, err
 	})
 	if err != nil {
 		return nil, fmt.Errorf("read accounts: %w", err)
@@ -96,7 +105,7 @@ func (s *Store) CreateAccount(
 ) (ledger.Account, error) {
 	created := ledger.Account{AccountInput: input}
 	err := s.write(ctx, owner, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, insertAccount, uuid.UUID(owner), input.Name, int64(input.Initial)).Scan(&created.ID)
+		return tx.QueryRow(ctx, insertAccount, accountArguments(&input, uuid.UUID(owner))...).Scan(&created.ID)
 	})
 	if err != nil {
 		return ledger.Account{}, fmt.Errorf("create account: %w", duplicate(err))
@@ -121,7 +130,7 @@ func (s *Store) UpdateAccount(
 	input ledger.AccountInput,
 ) error {
 	err := s.write(ctx, owner, func(tx pgx.Tx) error {
-		return notFound(tx.QueryRow(ctx, updateAccount, uuid.UUID(owner), id, input.Name, int64(input.Initial)).Scan(&id))
+		return notFound(tx.QueryRow(ctx, updateAccount, accountArguments(&input, uuid.UUID(owner), id)...).Scan(&id))
 	})
 	if err != nil {
 		return fmt.Errorf("update account: %w", duplicate(err))
@@ -177,6 +186,50 @@ func (s *Store) SetAccount(
 	return nil
 }
 
+// Card returns the days of a credit card, or nil when the account is not one.
+// The error is [ledger.ErrNotFound] when the owner has no such account.
+func (s *Store) Card(
+	ctx context.Context,
+	owner ledger.OwnerID,
+	account uuid.UUID,
+) (*ledger.Card, error) {
+	var closingDay, dueDay *int
+	if err := s.pool.QueryRow(ctx, selectCard, uuid.UUID(owner), account).Scan(&closingDay, &dueDay); err != nil {
+		return nil, fmt.Errorf("read card: %w", notFound(err))
+	}
+	if closingDay == nil || dueDay == nil {
+		return nil, nil //nolint:nilnil // an account that is not a card is not a failure
+	}
+	return &ledger.Card{ClosingDay: *closingDay, DueDay: *dueDay}, nil
+}
+
+// AccountEntries returns the entries of an account, by day.
+//
+// Parameters:
+//   - ctx: bounds the read
+//   - owner: person the account belongs to
+//   - account: account of the entries
+//   - first: first month
+//   - last: last month, included
+func (s *Store) AccountEntries(
+	ctx context.Context,
+	owner ledger.OwnerID,
+	account uuid.UUID,
+	first calendar.Month,
+	last calendar.Month,
+) ([]ledger.Transaction, error) {
+	rows, err := s.pool.Query(ctx, selectAccountEntries,
+		uuid.UUID(owner), account, first.Day(1).Time(), last.AddMonths(1).Day(1).Time())
+	if err != nil {
+		return nil, fmt.Errorf("query entries of account: %w", err)
+	}
+	entries, err := pgx.CollectRows(rows, scanTransaction)
+	if err != nil {
+		return nil, fmt.Errorf("read entries of account: %w", err)
+	}
+	return entries, nil
+}
+
 // checkAccounts refuses an account that the owner never had. [uuid.Nil] is no
 // account, which is always accepted.
 func checkAccounts(
@@ -205,9 +258,33 @@ func checkAccounts(
 }
 
 func scanAccount(row pgx.CollectableRow) (ledger.Account, error) {
-	var stored ledger.Account
-	err := row.Scan(&stored.ID, &stored.Name, &stored.Initial, &stored.Removed)
+	return scanAccountWith(row)
+}
+
+// scanAccountWith reads the columns of an account and the ones after them.
+func scanAccountWith(row pgx.CollectableRow, others ...any) (ledger.Account, error) {
+	var (
+		stored             ledger.Account
+		closingDay, dueDay *int
+	)
+	columns := slices.Concat(
+		[]any{&stored.ID, &stored.Name, &stored.Initial, &stored.Removed, &closingDay, &dueDay},
+		others,
+	)
+	err := row.Scan(columns...)
+	if closingDay != nil && dueDay != nil {
+		stored.Card = &ledger.Card{ClosingDay: *closingDay, DueDay: *dueDay}
+	}
 	return stored, err
+}
+
+// accountArguments appends the columns of an account to the keys of a statement.
+func accountArguments(input *ledger.AccountInput, keys ...any) []any {
+	var closingDay, dueDay *int
+	if input.Card != nil {
+		closingDay, dueDay = &input.Card.ClosingDay, &input.Card.DueDay
+	}
+	return append(keys, input.Name, int64(input.Initial), closingDay, dueDay)
 }
 
 func scanTransfer(row pgx.CollectableRow) (ledger.Transfer, error) {

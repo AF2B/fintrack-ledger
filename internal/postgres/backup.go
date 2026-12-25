@@ -48,7 +48,7 @@ var (
 	transactionRestore = strings.Fields(`
 		owner_id id archive_id recurring_id recurring_month plan_id installment_number installment_count
 		description category direction amount_cents occurred_on note account_id`)
-	accountRestore  = strings.Fields(`owner_id id name initial_cents removed`)
+	accountRestore  = strings.Fields(`owner_id id removed name initial_cents closing_day due_day`)
 	transferRestore = strings.Fields(`owner_id id from_account_id to_account_id amount_cents occurred_on note`)
 )
 
@@ -136,7 +136,7 @@ func restoreAll(
 	}
 	err = restore(ctx, tx, "accounts", accountRestore, backup.Accounts,
 		func(item *ledger.Account) []any {
-			return []any{id, item.ID, item.Name, int64(item.Initial), item.Removed}
+			return accountArguments(&item.AccountInput, id, item.ID, item.Removed)
 		})
 	if err != nil {
 		return err

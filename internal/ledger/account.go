@@ -18,6 +18,8 @@ type AccountInput struct {
 	// Initial is what the account had before its first entry. It is negative when
 	// the person owed the bank.
 	Initial money.Cents `json:"initial_cents"`
+	// Card is present when the account is a credit card.
+	Card *Card `json:"card,omitempty"`
 }
 
 // Account is a stored account. A removed one still names old entries.
@@ -39,7 +41,12 @@ type AccountBalance struct {
 // one [FieldError] per invalid field.
 func (a AccountInput) Normalized() (AccountInput, error) {
 	a.Name = strings.TrimSpace(a.Name)
+	var cardErr error
+	if a.Card != nil {
+		cardErr = a.Card.check()
+	}
 	err := errors.Join(
+		cardErr,
 		checkText("name", a.Name, maxAccountName),
 		check(a.Initial >= -money.MaxAmount && a.Initial <= money.MaxAmount, "initial_cents"),
 	)

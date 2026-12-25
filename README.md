@@ -95,6 +95,7 @@ leaves doubt goes to Outro.
 | `GET /transactions/upcoming` | expenses of the next 7 days, recorded or not |
 | `POST /transactions/{id}/restore` | takes back an entry deleted in the last 10 minutes |
 | `/accounts`, `POST /transactions/account` | where the money is, with what each account has today; moves several entries to one |
+| `GET /accounts/{id}/statements` | statements of a credit card: two closed, the open one and the next three |
 | `/transfers` | money that moves between two accounts: neither income nor expense |
 | `/categories` | built-in and custom categories |
 | `/installment-plans` | purchases in installments: settle, anticipate, remove |
@@ -114,6 +115,8 @@ leaves doubt goes to Outro.
 - A closed month never changes until it is reopened.
 - An account is optional. Its balance is the initial amount, plus its entries and
   transfers until today.
+- An account with a closing and a due day is a credit card. A purchase on the closing
+  day goes to the next statement. Paying a statement is a transfer to the card.
 - An import and a restore are all or nothing.
 - `POST /transactions`, `/transactions/batch` and `/installment-plans` accept an
   `Idempotency-Key` with a UUID: the same request sent again creates nothing. `anticipate` accepts
