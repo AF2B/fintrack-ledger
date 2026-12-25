@@ -261,7 +261,8 @@ func checkEditable(
 
 // entryArguments appends the columns of an entry to the keys of a statement.
 func entryArguments(entry *ledger.Entry, keys ...any) []any {
-	return append(keys,
+	return append(
+		keys,
 		entry.Description,
 		entry.Category.String(),
 		entry.Direction.String(),

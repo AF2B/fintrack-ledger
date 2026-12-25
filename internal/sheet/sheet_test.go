@@ -62,7 +62,8 @@ func printable(text string) string {
 }
 
 func TestReadAcceptsFilesTypedByHand(t *testing.T) {
-	file := newFile(t, "Lançamentos",
+	file := newFile(
+		t, "Lançamentos",
 		[]any{"Valor", "Tipo", "Categoria", "Descrição", "Data"},
 		[]any{1234.56, "Saída", "alimentação", "Mercado", "15/04/2026"},
 		[]any{},
@@ -98,7 +99,8 @@ func TestReadFollowsTheDateSystemOfTheFile(t *testing.T) {
 }
 
 func TestReadReportsEveryProblem(t *testing.T) {
-	file := newFile(t, "Lançamentos",
+	file := newFile(
+		t, "Lançamentos",
 		[]any{"Data", "Descrição", "Categoria", "Tipo", "Valor"},
 		[]any{"2026-04-01", "ok", "Outro", "Saída", 1},
 		[]any{"2026-02-30", "x", "Nada", "Saída", 1},

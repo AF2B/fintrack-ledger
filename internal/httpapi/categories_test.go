@@ -21,7 +21,8 @@ func (p person) categories() []categoryBody {
 func (p person) createCategory(label string) string {
 	p.t.Helper()
 	return read[categoryBody](p.t, p.call(
-		http.MethodPost, "/categories", object{"label": label, "icon": ""}, http.StatusCreated)).ID
+		http.MethodPost, "/categories", object{"label": label, "icon": ""}, http.StatusCreated,
+	)).ID
 }
 
 func TestCustomCategories(t *testing.T) {

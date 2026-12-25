@@ -105,13 +105,13 @@ func TestSettle(t *testing.T) {
 func TestAnticipate(t *testing.T) {
 	members := plan(t, 30000, "2026-02-10", 3)
 
-	next, err := ledger.Anticipate(members, date(t, "2026-02-20"))
+	next, err := ledger.Anticipate(members, 0, date(t, "2026-02-20"))
 	require.NoError(t, err)
 	require.Equal(t, members[1].ID, next.ID)
 	require.Equal(t, "2026-02-20", next.Date.String())
 	require.Equal(t, "Compra [ANTECIPADA]", next.Description)
 
-	_, err = ledger.Anticipate(members, date(t, "2026-04-01"))
+	_, err = ledger.Anticipate(members, 0, date(t, "2026-04-01"))
 	require.ErrorIs(t, err, ledger.ErrNothingAhead)
 }
 

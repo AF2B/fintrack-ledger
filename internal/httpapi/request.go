@@ -18,6 +18,8 @@ const (
 	ownerHeader = "X-Owner-ID"
 	idParameter = "id"
 	monthQuery  = "month"
+	// remainingQuery is how many installments ahead the person was looking at.
+	remainingQuery = "remaining"
 	// requestKeyHeader names a request that creates something, so that sending it
 	// again after a lost answer creates nothing.
 	requestKeyHeader = "Idempotency-Key"

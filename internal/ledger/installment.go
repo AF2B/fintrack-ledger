@@ -31,6 +31,10 @@ const (
 // ErrNothingAhead reports a plan without installments to settle or anticipate.
 var ErrNothingAhead = errors.New("no installment ahead")
 
+// ErrPlanChanged reports a plan that no longer has the installments that a person
+// was looking at.
+var ErrPlanChanged = errors.New("plan changed since it was read")
+
 // Installment tells the place of an entry in its plan.
 type Installment struct {
 	PlanID uuid.UUID `json:"plan_id"`
@@ -178,11 +182,21 @@ func Settle(plan []Transaction, today calendar.Date) (Settlement, error) {
 
 // Anticipate moves the next installment of a plan to today.
 //
-// The error is [ErrNothingAhead] when there is none.
-func Anticipate(plan []Transaction, today calendar.Date) (Transaction, error) {
+// Parameters:
+//   - plan: installments of the plan, in order
+//   - seenAhead: installments ahead that the person was looking at, so that a
+//     repeated request does not move another one; zero when not told
+//   - today: day the installment moves to
+//
+// The error is [ErrNothingAhead] when there is none, or [ErrPlanChanged] when
+// the plan has another number of installments ahead.
+func Anticipate(plan []Transaction, seenAhead int, today calendar.Date) (Transaction, error) {
 	ahead := future(plan, today.Month())
 	if len(ahead) == 0 {
 		return Transaction{}, ErrNothingAhead
+	}
+	if seenAhead != 0 && seenAhead != len(ahead) {
+		return Transaction{}, ErrPlanChanged
 	}
 	next := ahead[0]
 	next.Date = today
