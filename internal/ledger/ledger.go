@@ -28,6 +28,8 @@ const nul = "\x00"
 var (
 	ErrNotFound = errors.New("not found")
 	ErrInvalid  = errors.New("invalid value")
+	// ErrAlreadySent reports a request that was recorded before with other values.
+	ErrAlreadySent = errors.New("request already recorded with other values")
 )
 
 // OwnerID identifies the person the data belongs to.

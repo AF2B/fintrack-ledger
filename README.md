@@ -31,6 +31,8 @@ make run       # http://127.0.0.1:8081
   service**: whoever reaches it can act as any owner.
 - A closed month never changes until it is reopened.
 - An import and a restore are all or nothing.
+- `POST /transactions` and `POST /installment-plans` accept an `Idempotency-Key`
+  with a UUID: the same request sent again creates nothing.
 - An error follows RFC 9457: `code` is stable, `fields` names what is invalid.
 
 ## Versions

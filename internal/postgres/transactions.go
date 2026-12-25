@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -37,9 +38,13 @@ WHERE owner_id = $1 AND ` + ofMonths + `
 ORDER BY month DESC`
 
 	insertTransaction = `
-INSERT INTO transactions (owner_id, description, category, direction, amount_cents, occurred_on, note)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO transactions (
+    owner_id, request_id, description, category, direction, amount_cents, occurred_on, note
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING id`
+
+	selectRequested = `SELECT ` + transactionColumns + ` FROM transactions WHERE owner_id = $1 AND request_id = $2`
 
 	updateTransaction = `
 UPDATE transactions
@@ -89,21 +94,40 @@ func (s *Store) Months(ctx context.Context, owner ledger.OwnerID) ([]calendar.Mo
 	return months, nil
 }
 
-// Create records an entry, already normalized, and returns it.
+// Create records an entry and returns it. A repeated request returns what the
+// first one recorded.
+//
+// Parameters:
+//   - ctx: bounds the write
+//   - owner: person the entry belongs to
+//   - requestID: names the request, or nil when the client cannot repeat it
+//   - entry: content, already normalized
+//
+// The error is [ledger.ErrAlreadySent] when the first request had another
+// content, and [ledger.ErrMonthClosed] when the month is closed.
 func (s *Store) Create(
 	ctx context.Context,
 	owner ledger.OwnerID,
+	requestID *uuid.UUID,
 	entry *ledger.Entry,
 ) (ledger.Transaction, error) {
 	created := ledger.Transaction{Entry: *entry}
 	err := s.write(ctx, owner, func(tx pgx.Tx) error {
+		recorded, err := recordedBefore(ctx, tx, selectRequested, owner, requestID, []ledger.Entry{*entry})
+		if err != nil {
+			return err
+		}
+		if len(recorded) > 0 {
+			created = recorded[0]
+			return nil
+		}
 		if err := checkCategory(ctx, tx, owner, entry.Category); err != nil {
 			return err
 		}
 		if err := checkOpen(ctx, tx, owner, entry.Date.Month()); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, insertTransaction, entryArguments(entry, uuid.UUID(owner))...).Scan(&created.ID)
+		return tx.QueryRow(ctx, insertTransaction, entryArguments(entry, uuid.UUID(owner), requestID)...).Scan(&created.ID)
 	})
 	if err != nil {
 		return ledger.Transaction{}, fmt.Errorf("create transaction: %w", err)
@@ -176,6 +200,46 @@ func (s *Store) Clear(ctx context.Context, owner ledger.OwnerID) error {
 		return fmt.Errorf("clear transactions: %w", err)
 	}
 	return nil
+}
+
+// recordedBefore returns what an earlier request with the same ID recorded, or
+// nothing when this is the first.
+//
+// Parameters:
+//   - ctx: bounds the read
+//   - tx: transaction that will record the request
+//   - query: finds the entries of a request, in order
+//   - owner: person the entries belong to
+//   - requestID: names the request, or nil when it has no name
+//   - wanted: what the request asks for
+//
+// The error is [ledger.ErrAlreadySent] when it recorded something else.
+func recordedBefore(
+	ctx context.Context,
+	tx pgx.Tx,
+	query string,
+	owner ledger.OwnerID,
+	requestID *uuid.UUID,
+	wanted []ledger.Entry,
+) ([]ledger.Transaction, error) {
+	if requestID == nil {
+		return nil, nil
+	}
+	rows, err := tx.Query(ctx, query, uuid.UUID(owner), *requestID)
+	if err != nil {
+		return nil, fmt.Errorf("query repeated request: %w", err)
+	}
+	recorded, err := pgx.CollectRows(rows, scanTransaction)
+	if err != nil {
+		return nil, fmt.Errorf("read repeated request: %w", err)
+	}
+	isSame := slices.EqualFunc(recorded, wanted, func(stored ledger.Transaction, entry ledger.Entry) bool { //nolint:gocritic // signature of slices
+		return stored.Entry == entry
+	})
+	if len(recorded) > 0 && !isSame {
+		return nil, ledger.ErrAlreadySent
+	}
+	return recorded, nil
 }
 
 // checkEditable refuses an entry that does not exist or is archived.

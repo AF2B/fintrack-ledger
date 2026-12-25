@@ -20,6 +20,13 @@ INSERT INTO transactions (
 )
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`
 
+	// selectPlanRequest also finds what is in a closed month.
+	selectPlanRequest = `
+SELECT ` + transactionColumns + `
+FROM transactions
+WHERE owner_id = $1 AND plan_id = $2
+ORDER BY installment_number`
+
 	selectInstallments = `
 SELECT ` + transactionColumns + `
 FROM transactions
@@ -48,17 +55,36 @@ WHERE owner_id = $1 AND id = $2`
 	deletePlan = `DELETE FROM transactions WHERE owner_id = $1 AND plan_id = $2 AND archive_id IS NULL`
 )
 
-// CreatePlan records the installments of one plan, in order.
+// CreatePlan records the installments of one plan, in order. A repeated request
+// records nothing.
+//
+// Parameters:
+//   - ctx: bounds the write
+//   - owner: person the plan belongs to
+//   - requestID: names the request and then the plan, or nil when the client
+//     cannot repeat it
+//   - installments: entries of the plan, already normalized
+//
+// The error is [ledger.ErrAlreadySent] when the first request had another
+// content, and [ledger.ErrMonthClosed] when one of the months is closed.
 func (s *Store) CreatePlan(
 	ctx context.Context,
 	owner ledger.OwnerID,
+	requestID *uuid.UUID,
 	installments []ledger.Entry,
 ) error {
 	planID, err := uuid.NewV7()
 	if err != nil {
 		return fmt.Errorf("generate plan ID: %w", err)
 	}
+	if requestID != nil {
+		planID = *requestID
+	}
 	err = s.write(ctx, owner, func(tx pgx.Tx) error {
+		recorded, err := recordedBefore(ctx, tx, selectPlanRequest, owner, requestID, installments)
+		if err != nil || len(recorded) > 0 {
+			return err
+		}
 		if err := checkCategory(ctx, tx, owner, installments[0].Category); err != nil {
 			return err
 		}

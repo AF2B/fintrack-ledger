@@ -34,6 +34,7 @@ var (
 	unauthenticated = problem{http.StatusUnauthorized, "unauthenticated", "The request has no owner"}
 	notFound        = problem{http.StatusNotFound, "not_found", "The resource does not exist"}
 	duplicate       = problem{http.StatusConflict, "duplicate", "The resource already exists"}
+	alreadySent     = problem{http.StatusConflict, "already_sent", "The same request was recorded with other values"}
 	nothingAhead    = problem{http.StatusConflict, "nothing_ahead", "The plan has no installment ahead"}
 	monthClosed     = problem{http.StatusConflict, "month_closed", "The month is closed"}
 	monthEmpty      = problem{http.StatusConflict, "month_empty", "The month has no entries"}
@@ -95,12 +96,14 @@ func classify(cause error) problem {
 	switch {
 	case errors.As(cause, &tooManyBytes):
 		return tooLarge
-	case errors.Is(cause, errInvalidBody), errors.Is(cause, errInvalidQuery):
+	case errors.Is(cause, errInvalidBody), errors.Is(cause, errInvalidQuery), errors.Is(cause, errInvalidKey):
 		return invalidRequest
 	case errors.Is(cause, ledger.ErrNotFound):
 		return notFound
 	case errors.Is(cause, ledger.ErrDuplicate):
 		return duplicate
+	case errors.Is(cause, ledger.ErrAlreadySent):
+		return alreadySent
 	case errors.Is(cause, ledger.ErrNothingAhead):
 		return nothingAhead
 	case errors.Is(cause, ledger.ErrMonthClosed):

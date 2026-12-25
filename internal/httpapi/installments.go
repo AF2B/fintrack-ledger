@@ -13,7 +13,7 @@ import (
 
 // PlanStore keeps the installment plans of every owner.
 type PlanStore interface {
-	CreatePlan(ctx context.Context, owner ledger.OwnerID, installments []ledger.Entry) error
+	CreatePlan(ctx context.Context, owner ledger.OwnerID, requestID *uuid.UUID, installments []ledger.Entry) error
 	Installments(ctx context.Context, owner ledger.OwnerID) ([]ledger.Transaction, error)
 	SettlePlan(ctx context.Context, owner ledger.OwnerID, planID uuid.UUID, today calendar.Date) error
 	AnticipateInstallment(ctx context.Context, owner ledger.OwnerID, planID uuid.UUID, today calendar.Date) error
@@ -45,6 +45,10 @@ func (a *api) handlePlans(w http.ResponseWriter, r *http.Request, owner ledger.O
 }
 
 func (a *api) handleCreatePlan(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
+	key, err := requestKey(r)
+	if err != nil {
+		return err
+	}
 	input, err := decode[planInput](r)
 	if err != nil {
 		return err
@@ -57,7 +61,7 @@ func (a *api) handleCreatePlan(w http.ResponseWriter, r *http.Request, owner led
 	if err != nil {
 		return err
 	}
-	if err := a.store.CreatePlan(r.Context(), owner, installments); err != nil {
+	if err := a.store.CreatePlan(r.Context(), owner, key, installments); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusCreated)
