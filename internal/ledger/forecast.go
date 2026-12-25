@@ -68,23 +68,31 @@ func NewForecast(
 	return forecast
 }
 
-// Upcoming lists the expenses from today until [UpcomingDays] later, by day.
+// Upcoming lists the expenses from today until [UpcomingDays] later, by day. What
+// goes to a credit card is left out: a person pays the statement, see
+// [UpcomingStatements].
 //
 // Parameters:
 //   - today: first day
 //   - transactions: every entry of the months of these days
 //   - recurring: every recurring entry
+//   - accounts: every account of the owner
 func Upcoming(
 	today calendar.Date,
 	transactions []Transaction,
 	recurring []Recurring,
+	accounts []AccountBalance,
 ) []ExpectedEntry {
 	last := UpcomingEnd(today)
 	byMonth := groupByMonth(transactions)
+	cards := make(map[uuid.UUID]bool, len(accounts))
+	for index := range accounts {
+		cards[accounts[index].ID] = accounts[index].Card != nil
+	}
 	expenses := make([]ExpectedEntry, 0, len(recurring))
 	for month := today.Month(); month.Compare(last.Month()) <= 0; month = month.AddMonths(1) {
 		for _, expense := range entriesOf(month, byMonth[month], recurring) {
-			if expense.Direction == flow.Expense &&
+			if expense.Direction == flow.Expense && !cards[expense.Account] &&
 				expense.Date.Compare(today) >= 0 && expense.Date.Compare(last) <= 0 {
 				expenses = append(expenses, expense)
 			}
@@ -94,6 +102,52 @@ func Upcoming(
 		return cmp.Or(left.Date.Compare(right.Date), cmp.Compare(left.Description, right.Description))
 	})
 	return expenses
+}
+
+// StatementDue is a closed statement that a person is about to pay.
+type StatementDue struct {
+	Account   uuid.UUID     `json:"account"`
+	Name      string        `json:"name"`
+	DueOn     calendar.Date `json:"due_on"`
+	Remaining money.Cents   `json:"remaining_cents"`
+}
+
+// UpcomingStatements lists the closed statements that are due from today until
+// [UpcomingDays] later and still need money, by day.
+//
+// Parameters:
+//   - today: first day
+//   - accounts: every account of the owner
+//   - entries: every entry of the cards within [CardsWindow], in any order
+func UpcomingStatements(
+	today calendar.Date,
+	accounts []AccountBalance,
+	entries []Transaction,
+) []StatementDue {
+	byAccount := make(map[uuid.UUID][]Transaction, len(accounts))
+	for index := range entries {
+		account := entries[index].Account
+		byAccount[account] = append(byAccount[account], entries[index])
+	}
+	last := UpcomingEnd(today)
+	due := make([]StatementDue, 0, len(accounts))
+	for index := range accounts {
+		account := &accounts[index]
+		if account.Card == nil {
+			continue
+		}
+		for _, statement := range account.Card.Statements(today, account.Balance, byAccount[account.ID]) {
+			if statement.Remaining > 0 && statement.DueOn.Compare(today) >= 0 && statement.DueOn.Compare(last) <= 0 {
+				due = append(due, StatementDue{
+					Account: account.ID, Name: account.Name, DueOn: statement.DueOn, Remaining: statement.Remaining,
+				})
+			}
+		}
+	}
+	slices.SortStableFunc(due, func(left, right StatementDue) int {
+		return cmp.Or(left.DueOn.Compare(right.DueOn), cmp.Compare(left.Name, right.Name))
+	})
+	return due
 }
 
 // UpcomingEnd is the last day that [Upcoming] looks at.

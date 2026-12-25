@@ -23,7 +23,7 @@ type AccountStore interface {
 	UpdateAccount(ctx context.Context, owner ledger.OwnerID, id uuid.UUID, input ledger.AccountInput) error
 	RemoveAccount(ctx context.Context, owner ledger.OwnerID, id uuid.UUID) error
 	SetAccount(ctx context.Context, owner ledger.OwnerID, ids []uuid.UUID, account uuid.UUID) error
-	AccountEntries(ctx context.Context, owner ledger.OwnerID, account uuid.UUID, first, last calendar.Month) ([]ledger.Transaction, error)
+	AccountEntries(ctx context.Context, owner ledger.OwnerID, ids []uuid.UUID, first, last calendar.Month) ([]ledger.Transaction, error)
 	LatestTransfers(ctx context.Context, owner ledger.OwnerID, limit int) ([]ledger.Transfer, error)
 	CreateTransfer(ctx context.Context, owner ledger.OwnerID, requestID *uuid.UUID, input *ledger.TransferInput) error
 	DeleteTransfer(ctx context.Context, owner ledger.OwnerID, id uuid.UUID) error
@@ -118,7 +118,7 @@ func (a *api) handleStatements(w http.ResponseWriter, r *http.Request, owner led
 		return nil
 	}
 	first, last := account.Card.Window(today)
-	entries, err := a.store.AccountEntries(r.Context(), owner, id, first, last)
+	entries, err := a.store.AccountEntries(r.Context(), owner, []uuid.UUID{id}, first, last)
 	if err != nil {
 		return err
 	}

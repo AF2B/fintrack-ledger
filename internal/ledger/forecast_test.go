@@ -32,7 +32,7 @@ func TestUpcomingExpensesCrossTheMonth(t *testing.T) {
 	recorded := ledger.Transaction{Entry: *recurring[5].In(today.Month())}
 	recorded.Note = "changed"
 
-	upcoming := ledger.Upcoming(today, []ledger.Transaction{recorded}, recurring)
+	upcoming := ledger.Upcoming(today, []ledger.Transaction{recorded}, recurring, nil)
 
 	found := make([]string, 0, len(upcoming))
 	for _, expense := range upcoming {
