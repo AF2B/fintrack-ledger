@@ -30,6 +30,7 @@ type RequestObserver interface {
 // Store keeps everything the API serves.
 type Store interface {
 	TransactionStore
+	CategoryStore
 }
 
 // Dependencies holds what the API needs. Every field is required.
@@ -67,6 +68,7 @@ func (a *api) routes() http.Handler {
 	mux.HandleFunc("GET /healthz", a.handleHealth)
 	mux.HandleFunc("GET /readyz", a.handleReadiness)
 	a.transactionRoutes(mux)
+	a.categoryRoutes(mux)
 	return mux
 }
 

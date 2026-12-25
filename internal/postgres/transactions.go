@@ -89,6 +89,9 @@ func (s *Store) Create(
 ) (ledger.Transaction, error) {
 	created := ledger.Transaction{Entry: *entry}
 	err := s.write(ctx, owner, func(tx pgx.Tx) error {
+		if err := checkCategory(ctx, tx, owner, entry.Category); err != nil {
+			return err
+		}
 		return tx.QueryRow(ctx, insertTransaction, entryArguments(entry, uuid.UUID(owner))...).Scan(&created.ID)
 	})
 	if err != nil {
@@ -113,6 +116,9 @@ func (s *Store) Update(
 	entry *ledger.Entry,
 ) error {
 	err := s.write(ctx, owner, func(tx pgx.Tx) error {
+		if err := checkCategory(ctx, tx, owner, entry.Category); err != nil {
+			return err
+		}
 		return notFound(tx.QueryRow(ctx, updateTransaction, entryArguments(entry, uuid.UUID(owner), id)...).Scan(&id))
 	})
 	if err != nil {
