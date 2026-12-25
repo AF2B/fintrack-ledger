@@ -9,6 +9,7 @@ import (
 
 	"github.com/AF2B/fintrack-domain/calendar"
 	"github.com/AF2B/fintrack-domain/category"
+	"github.com/AF2B/fintrack-domain/flow"
 	"github.com/AF2B/fintrack-domain/money"
 )
 
@@ -51,7 +52,7 @@ type Plan struct {
 	NextAmount     money.Cents    `json:"next_amount_cents"`
 }
 
-// Plans is every open plan and how much of the future they already take.
+// Plans is every open plan and how much of the future their expenses already take.
 type Plans struct {
 	Plans         []Plan      `json:"plans"`
 	Committed     money.Cents `json:"committed_cents"`
@@ -107,6 +108,9 @@ func OpenPlans(installments []Transaction, today calendar.Date) Plans {
 			continue
 		}
 		open.Plans = append(open.Plans, newPlan(plan, ahead))
+		if ahead[0].Direction != flow.Expense {
+			continue // money to receive commits nothing
+		}
 		open.Committed += total(ahead)
 		open.CommittedSoon += totalUntil(ahead, today.Month().AddMonths(commitmentHorizon))
 	}
