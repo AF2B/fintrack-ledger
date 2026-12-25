@@ -1,0 +1,185 @@
+package postgres
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/AF2B/fintrack-domain/calendar"
+	"github.com/AF2B/fintrack-domain/category"
+	"github.com/AF2B/fintrack-domain/flow"
+
+	"github.com/AF2B/fintrack-ledger/internal/ledger"
+)
+
+const (
+	transactionColumns = `id, description, category, direction, amount_cents, occurred_on, note`
+
+	selectMonth = `
+SELECT ` + transactionColumns + `
+FROM transactions
+WHERE owner_id = $1 AND occurred_on >= $2 AND occurred_on < $3
+ORDER BY occurred_on, id`
+
+	selectMonths = `
+SELECT DISTINCT date_trunc('month', occurred_on)::date AS month
+FROM transactions
+WHERE owner_id = $1
+ORDER BY month DESC`
+
+	insertTransaction = `
+INSERT INTO transactions (owner_id, description, category, direction, amount_cents, occurred_on, note)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id`
+
+	updateTransaction = `
+UPDATE transactions
+SET description = $3, category = $4, direction = $5, amount_cents = $6, occurred_on = $7, note = $8
+WHERE owner_id = $1 AND id = $2
+RETURNING id`
+
+	deleteTransaction = `DELETE FROM transactions WHERE owner_id = $1 AND id = $2 RETURNING id`
+
+	deleteTransactions = `DELETE FROM transactions WHERE owner_id = $1`
+)
+
+// Month returns every entry of a month, sorted by day.
+func (s *Store) Month(
+	ctx context.Context,
+	owner ledger.OwnerID,
+	month calendar.Month,
+) ([]ledger.Transaction, error) {
+	rows, err := s.pool.Query(ctx, selectMonth,
+		uuid.UUID(owner), month.Day(1).Time(), month.AddMonths(1).Day(1).Time())
+	if err != nil {
+		return nil, fmt.Errorf("query month: %w", err)
+	}
+	transactions, err := pgx.CollectRows(rows, scanTransaction)
+	if err != nil {
+		return nil, fmt.Errorf("read month: %w", err)
+	}
+	return transactions, nil
+}
+
+// Months returns every month that has entries, the latest first.
+func (s *Store) Months(ctx context.Context, owner ledger.OwnerID) ([]calendar.Month, error) {
+	rows, err := s.pool.Query(ctx, selectMonths, uuid.UUID(owner))
+	if err != nil {
+		return nil, fmt.Errorf("query months: %w", err)
+	}
+	months, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (calendar.Month, error) {
+		var first time.Time
+		err := row.Scan(&first)
+		return calendar.MonthOf(first), err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read months: %w", err)
+	}
+	return months, nil
+}
+
+// Create records an entry, already normalized, and returns it.
+func (s *Store) Create(
+	ctx context.Context,
+	owner ledger.OwnerID,
+	entry *ledger.Entry,
+) (ledger.Transaction, error) {
+	created := ledger.Transaction{Entry: *entry}
+	err := s.write(ctx, owner, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, insertTransaction, entryArguments(entry, uuid.UUID(owner))...).Scan(&created.ID)
+	})
+	if err != nil {
+		return ledger.Transaction{}, fmt.Errorf("create transaction: %w", err)
+	}
+	return created, nil
+}
+
+// Update replaces the content of an entry.
+//
+// Parameters:
+//   - ctx: bounds the write
+//   - owner: person the entry belongs to
+//   - id: entry to change
+//   - entry: new content, already normalized
+//
+// The error is [ledger.ErrNotFound] when the owner has no such entry.
+func (s *Store) Update(
+	ctx context.Context,
+	owner ledger.OwnerID,
+	id uuid.UUID,
+	entry *ledger.Entry,
+) error {
+	err := s.write(ctx, owner, func(tx pgx.Tx) error {
+		return notFound(tx.QueryRow(ctx, updateTransaction, entryArguments(entry, uuid.UUID(owner), id)...).Scan(&id))
+	})
+	if err != nil {
+		return fmt.Errorf("update transaction: %w", err)
+	}
+	return nil
+}
+
+// Delete removes an entry. The error is [ledger.ErrNotFound] when the owner has
+// no such entry.
+func (s *Store) Delete(
+	ctx context.Context,
+	owner ledger.OwnerID,
+	id uuid.UUID,
+) error {
+	err := s.write(ctx, owner, func(tx pgx.Tx) error {
+		return notFound(tx.QueryRow(ctx, deleteTransaction, uuid.UUID(owner), id).Scan(&id))
+	})
+	if err != nil {
+		return fmt.Errorf("delete transaction: %w", err)
+	}
+	return nil
+}
+
+// Clear removes every entry of the owner.
+func (s *Store) Clear(ctx context.Context, owner ledger.OwnerID) error {
+	err := s.write(ctx, owner, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, deleteTransactions, uuid.UUID(owner))
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("clear transactions: %w", err)
+	}
+	return nil
+}
+
+// entryArguments appends the columns of an entry to the keys of a statement.
+func entryArguments(entry *ledger.Entry, keys ...any) []any {
+	return append(keys,
+		entry.Description,
+		entry.Category.String(),
+		entry.Direction.String(),
+		int64(entry.Amount),
+		entry.Date.Time(),
+		entry.Note,
+	)
+}
+
+func scanTransaction(row pgx.CollectableRow) (ledger.Transaction, error) {
+	var (
+		stored                      ledger.Transaction
+		categoryCode, directionCode string
+		occurredOn                  time.Time
+	)
+	err := row.Scan(
+		&stored.ID, &stored.Description, &categoryCode, &directionCode,
+		&stored.Amount, &occurredOn, &stored.Note,
+	)
+	if err != nil {
+		return ledger.Transaction{}, err
+	}
+	if stored.Category, err = category.Parse(categoryCode); err != nil {
+		return ledger.Transaction{}, err
+	}
+	if stored.Direction, err = flow.Parse(directionCode); err != nil {
+		return ledger.Transaction{}, err
+	}
+	stored.Date = calendar.DateOf(occurredOn)
+	return stored, nil
+}
