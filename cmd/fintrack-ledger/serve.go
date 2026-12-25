@@ -11,9 +11,12 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/AF2B/fintrack-domain/calendar"
+
 	"github.com/AF2B/fintrack-ledger/internal/httpapi"
 	"github.com/AF2B/fintrack-ledger/internal/httpserver"
 	"github.com/AF2B/fintrack-ledger/internal/logging"
+	"github.com/AF2B/fintrack-ledger/internal/postgres"
 	"github.com/AF2B/fintrack-ledger/internal/telemetry"
 )
 
@@ -65,6 +68,10 @@ func serve(
 		Logger:   logger,
 		Observer: metrics,
 		Database: pool,
+		Store:    postgres.NewStore(pool),
+		Today: func() calendar.Date {
+			return calendar.DateOf(time.Now().In(settings.location))
+		},
 	})
 
 	group, ctx := errgroup.WithContext(ctx)

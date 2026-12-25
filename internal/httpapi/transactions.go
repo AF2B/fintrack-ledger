@@ -1,0 +1,147 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"slices"
+
+	"github.com/google/uuid"
+
+	"github.com/AF2B/fintrack-domain/calendar"
+	"github.com/AF2B/fintrack-domain/category"
+	"github.com/AF2B/fintrack-domain/flow"
+
+	"github.com/AF2B/fintrack-ledger/internal/ledger"
+)
+
+const (
+	searchQuery    = "search"
+	categoryQuery  = "category"
+	directionQuery = "direction"
+	fromQuery      = "from"
+	toQuery        = "to"
+)
+
+// TransactionStore keeps the entries of every owner.
+type TransactionStore interface {
+	Month(ctx context.Context, owner ledger.OwnerID, month calendar.Month) ([]ledger.Transaction, error)
+	Months(ctx context.Context, owner ledger.OwnerID) ([]calendar.Month, error)
+	Create(ctx context.Context, owner ledger.OwnerID, entry *ledger.Entry) (ledger.Transaction, error)
+	Update(ctx context.Context, owner ledger.OwnerID, id uuid.UUID, entry *ledger.Entry) error
+	Delete(ctx context.Context, owner ledger.OwnerID, id uuid.UUID) error
+	Clear(ctx context.Context, owner ledger.OwnerID) error
+}
+
+func (a *api) transactionRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /months", a.owned(a.handleMonths))
+	mux.HandleFunc("GET /transactions", a.owned(a.handleMonth))
+	mux.HandleFunc("POST /transactions", a.owned(a.handleCreate))
+	mux.HandleFunc("PUT /transactions/{id}", a.owned(a.handleUpdate))
+	mux.HandleFunc("DELETE /transactions/{id}", a.owned(a.handleDelete))
+	mux.HandleFunc("DELETE /transactions", a.owned(a.handleClear))
+}
+
+// handleMonths lists the months a person can open: the current one, always, and
+// every month with entries.
+func (a *api) handleMonths(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
+	months, err := a.store.Months(r.Context(), owner)
+	if err != nil {
+		return err
+	}
+	current := a.today().Month()
+	if !slices.Contains(months, current) {
+		months = append(months, current)
+		slices.SortFunc(months, func(left, right calendar.Month) int { return right.Compare(left) })
+	}
+	a.writeJSON(w, r, http.StatusOK, struct {
+		Current calendar.Month   `json:"current"`
+		Months  []calendar.Month `json:"months"`
+	}{current, months})
+	return nil
+}
+
+func (a *api) handleMonth(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
+	month, monthErr := queryMonth(r)
+	filter, filterErr := readFilter(r)
+	if err := errors.Join(monthErr, filterErr); err != nil {
+		return err
+	}
+	transactions, err := a.store.Month(r.Context(), owner, month)
+	if err != nil {
+		return err
+	}
+	a.writeJSON(w, r, http.StatusOK, ledger.ViewMonth(month, transactions, filter))
+	return nil
+}
+
+func (a *api) handleCreate(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
+	entry, err := readEntry(r)
+	if err != nil {
+		return err
+	}
+	created, err := a.store.Create(r.Context(), owner, entry)
+	if err != nil {
+		return err
+	}
+	a.writeJSON(w, r, http.StatusCreated, created)
+	return nil
+}
+
+func (a *api) handleUpdate(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	entry, err := readEntry(r)
+	if err != nil {
+		return err
+	}
+	if err := a.store.Update(r.Context(), owner, id, entry); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (a *api) handleDelete(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	if err := a.store.Delete(r.Context(), owner, id); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (a *api) handleClear(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
+	if err := a.store.Clear(r.Context(), owner); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func readEntry(r *http.Request) (*ledger.Entry, error) {
+	entry, err := decode[ledger.Entry](r)
+	if err != nil {
+		return nil, err
+	}
+	return entry.Normalized()
+}
+
+func readFilter(r *http.Request) (*ledger.Filter, error) {
+	categoryID, categoryErr := optionalQuery(r, categoryQuery, category.Parse)
+	direction, directionErr := optionalQuery(r, directionQuery, flow.Parse)
+	from, fromErr := optionalQuery(r, fromQuery, calendar.ParseDate)
+	to, toErr := optionalQuery(r, toQuery, calendar.ParseDate)
+	return &ledger.Filter{
+		Search:    r.URL.Query().Get(searchQuery),
+		Category:  categoryID,
+		Direction: direction,
+		From:      from,
+		To:        to,
+	}, errors.Join(categoryErr, directionErr, fromErr, toErr)
+}
