@@ -33,7 +33,7 @@ RETURNING id`
 SELECT EXISTS (
     SELECT 1 FROM recurring_entries
     WHERE owner_id = $1 AND description = $2 AND category = $3 AND direction = $4
-      AND amount_cents = $5 AND day = $6
+      AND amount_cents = $5 AND day = $6 AND id <> $7
 )`
 
 	updateRecurring = `
@@ -88,14 +88,8 @@ func (s *Store) CreateRecurring(
 		if err := checkCategory(ctx, tx, owner, input.Category); err != nil {
 			return err
 		}
-		var exists bool
-		err := tx.QueryRow(ctx, recurringExists, uuid.UUID(owner), input.Description,
-			input.Category.String(), input.Direction.String(), int64(input.Amount), input.Day).Scan(&exists)
-		if err != nil {
+		if err := checkUnique(ctx, tx, owner, uuid.Nil, input); err != nil {
 			return err
-		}
-		if exists {
-			return ledger.ErrDuplicate
 		}
 		return tx.QueryRow(ctx, insertRecurring, recurringArguments(input, uuid.UUID(owner))...).Scan(&created.ID)
 	})
@@ -106,7 +100,8 @@ func (s *Store) CreateRecurring(
 }
 
 // UpdateRecurring replaces the content of a recurring entry. What it already
-// created stays as it is.
+// created stays as it is. The error is [ledger.ErrDuplicate] when another entry
+// is equal to the new content.
 func (s *Store) UpdateRecurring(
 	ctx context.Context,
 	owner ledger.OwnerID,
@@ -117,7 +112,11 @@ func (s *Store) UpdateRecurring(
 		if err := checkCategory(ctx, tx, owner, input.Category); err != nil {
 			return err
 		}
-		return notFound(tx.QueryRow(ctx, updateRecurring, recurringArguments(input, uuid.UUID(owner), id)...).Scan(&id))
+		err := notFound(tx.QueryRow(ctx, updateRecurring, recurringArguments(input, uuid.UUID(owner), id)...).Scan(&id))
+		if err != nil {
+			return err
+		}
+		return checkUnique(ctx, tx, owner, id, input)
 	})
 	if err != nil {
 		return fmt.Errorf("update recurring entry: %w", err)
@@ -215,6 +214,27 @@ func applyOne(
 	}
 	_, err = tx.Exec(ctx, markRecurring, uuid.UUID(owner), recurring.ID, first)
 	return int(inserted.RowsAffected()), err
+}
+
+// checkUnique refuses an entry equal to another one, which a month would only
+// receive once. The entry itself does not count.
+func checkUnique(
+	ctx context.Context,
+	tx pgx.Tx,
+	owner ledger.OwnerID,
+	id uuid.UUID,
+	input *ledger.RecurringInput,
+) error {
+	var exists bool
+	err := tx.QueryRow(ctx, recurringExists, uuid.UUID(owner), input.Description, input.Category.String(),
+		input.Direction.String(), int64(input.Amount), input.Day, id).Scan(&exists)
+	if err != nil {
+		return err
+	}
+	if exists {
+		return ledger.ErrDuplicate
+	}
+	return nil
 }
 
 func recurringArguments(input *ledger.RecurringInput, keys ...any) []any {

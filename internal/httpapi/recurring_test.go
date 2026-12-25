@@ -61,3 +61,15 @@ func TestChangeAndDeleteRecurring(t *testing.T) {
 	person.call(http.MethodPost, path+"/apply?month=2026-04", nil, http.StatusNotFound)
 	require.Equal(t, 1, person.month("2026-04").Count)
 }
+
+func TestRecurringCannotBecomeEqualToAnother(t *testing.T) {
+	person := newPerson(t)
+	person.call(http.MethodPost, "/recurring", recurringEntry("Aluguel", 150000, 5), http.StatusCreated)
+	other := read[recurringBody](t, person.call(
+		http.MethodPost, "/recurring", recurringEntry("Aluguel", 150000, 6), http.StatusCreated))
+	path := "/recurring/" + other.ID
+
+	person.call(http.MethodPut, path, recurringEntry("Aluguel", 150000, 5), http.StatusConflict)
+	person.call(http.MethodPut, path, recurringEntry("Aluguel", 150000, 6), http.StatusNoContent)
+	person.another().call(http.MethodPut, path, recurringEntry("Aluguel", 150000, 6), http.StatusNotFound)
+}
