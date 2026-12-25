@@ -170,14 +170,14 @@ func TestOwnersNeverSeeEachOther(t *testing.T) {
 	require.Equal(t, 1, first.month("2026-04").Count)
 }
 
-func TestMonthsAlwaysHasTheCurrentOne(t *testing.T) {
+func TestMonthsAlwaysHasTheCurrentAndTheNextOne(t *testing.T) {
 	person := newPerson(t)
-	require.JSONEq(t, `{"current":"2026-04","months":["2026-04"]}`,
+	require.JSONEq(t, `{"current":"2026-04","months":["2026-05","2026-04"]}`,
 		string(person.call(http.MethodGet, "/months", nil, http.StatusOK)))
 
 	person.call(http.MethodPost, "/transactions", entry("x", "outro", "saida", 1, "2026-06-01"), http.StatusCreated)
 	person.call(http.MethodPost, "/transactions", entry("x", "outro", "saida", 1, "2025-12-01"), http.StatusCreated)
-	require.JSONEq(t, `{"current":"2026-04","months":["2026-06","2026-04","2025-12"]}`,
+	require.JSONEq(t, `{"current":"2026-04","months":["2026-06","2026-05","2026-04","2025-12"]}`,
 		string(person.call(http.MethodGet, "/months", nil, http.StatusOK)))
 }
 
