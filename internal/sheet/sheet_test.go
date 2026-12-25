@@ -20,6 +20,9 @@ import (
 
 const fileName = "abril.xlsx"
 
+// noSuggestions knows nothing: a line without a category stays without one.
+var noSuggestions = ledger.NewSuggestions(nil, nil)
+
 func FuzzWrittenFileReadsBack(f *testing.F) {
 	f.Add("Mercado", "nota", int64(12345), uint16(45), true)
 	f.Add("=1+1", "", int64(1), uint16(0), false)
@@ -43,7 +46,7 @@ func FuzzWrittenFileReadsBack(f *testing.F) {
 
 		var file bytes.Buffer
 		require.NoError(t, sheet.Write(&file, []ledger.Transaction{{Entry: *normalized}}, categories))
-		entries, err := sheet.Read(file.Bytes(), fileName, categories)
+		entries, err := sheet.Read(file.Bytes(), fileName, categories, noSuggestions)
 
 		require.NoError(t, err)
 		require.Equal(t, []ledger.Entry{*normalized}, entries)
@@ -70,7 +73,7 @@ func TestReadAcceptsFilesTypedByHand(t *testing.T) {
 		[]any{"10", "Entrada", "Outro", "Pix", "2026-04-16"},
 	)
 
-	entries, err := sheet.Read(file.Bytes(), fileName, ledger.AllCategories(nil))
+	entries, err := sheet.Read(file.Bytes(), fileName, ledger.AllCategories(nil), noSuggestions)
 
 	require.NoError(t, err)
 	require.Len(t, entries, 2)
@@ -91,7 +94,7 @@ func TestReadFollowsTheDateSystemOfTheFile(t *testing.T) {
 		content, err := file.WriteToBuffer()
 		require.NoError(t, err)
 
-		entries, err := sheet.Read(content.Bytes(), fileName, ledger.AllCategories(nil))
+		entries, err := sheet.Read(content.Bytes(), fileName, ledger.AllCategories(nil), noSuggestions)
 
 		require.NoError(t, err)
 		require.Equal(t, "2026-04-15", entries[0].Date.String())
@@ -107,7 +110,7 @@ func TestReadReportsEveryProblem(t *testing.T) {
 		[]any{"2026-04-01", "", "", "?", 1.005},
 	)
 
-	_, err := sheet.Read(file.Bytes(), fileName, ledger.AllCategories(nil))
+	_, err := sheet.Read(file.Bytes(), fileName, ledger.AllCategories(nil), noSuggestions)
 
 	require.ErrorIs(t, err, ledger.ErrInvalid)
 	for _, problem := range []string{
@@ -127,7 +130,7 @@ func TestReadRefusesOtherFiles(t *testing.T) {
 	}
 	for name, file := range tests {
 		t.Run(name, func(t *testing.T) {
-			_, err := sheet.Read(file.Bytes(), fileName, ledger.AllCategories(nil))
+			_, err := sheet.Read(file.Bytes(), fileName, ledger.AllCategories(nil), noSuggestions)
 			require.ErrorIs(t, err, ledger.ErrInvalid)
 		})
 	}

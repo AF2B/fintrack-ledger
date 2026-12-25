@@ -1,0 +1,104 @@
+package ledger_test
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/AF2B/fintrack-domain/category"
+	"github.com/AF2B/fintrack-domain/flow"
+	"github.com/AF2B/fintrack-domain/money"
+
+	"github.com/AF2B/fintrack-ledger/internal/ledger"
+)
+
+func TestReviewFindsWhatIsRepeated(t *testing.T) {
+	const april, may = "2026-04-10", "2026-05-02"
+	stored := []ledger.Transaction{
+		{Entry: spent(t, "Café", 500, april)},
+		{Entry: spent(t, "Feira do sábado", 9000, april)},
+		{Entry: spent(t, "Aluguel", 100, may), Archived: true},
+	}
+	first := ledger.ImportedFile{Entries: []ledger.Entry{
+		spent(t, "Livro", 700, may),
+		spent(t, "Outro café", 500, april),
+		spent(t, "CAFE 123", 500, april),
+		spent(t, "COMPRA HORTIFRUTI", 9000, april),
+		spent(t, "Café", 501, april),
+	}}
+	second := ledger.ImportedFile{Entries: []ledger.Entry{
+		spent(t, "Livro", 700, may),
+		spent(t, "Café", 500, april),
+		spent(t, "Café", 500, april),
+		spent(t, "Café", 500, april),
+	}}
+
+	reviewed := ledger.ReviewFiles([]ledger.ImportedFile{first, second}, stored)
+
+	type line struct {
+		description, repeats string
+		closed               bool
+	}
+	lines := make([]line, 0, len(reviewed))
+	for _, entry := range reviewed {
+		lines = append(lines, line{entry.Description, entry.Repeats, entry.Closed})
+	}
+	require.Equal(t, []line{
+		{"Outro café", "", false}, // the only stored one is the line below
+		{"CAFE 123", "Café", false},
+		{"COMPRA HORTIFRUTI", "Feira do sábado", false},
+		{"Café", "", false},
+		{"Café", "Café", false},
+		{"Café", "Outro café", false}, // came in the first file
+		{"Café", "", false},
+		{"Livro", "", true},
+		{"Livro", "Livro", true},
+	}, lines)
+}
+
+func TestReviewTellsIncomeFromExpense(t *testing.T) {
+	refund := spent(t, "Loja", 500, "2026-04-10")
+	refund.Direction = flow.Income
+
+	reviewed := ledger.ReviewFiles(
+		[]ledger.ImportedFile{{Entries: []ledger.Entry{refund}}},
+		[]ledger.Transaction{{Entry: spent(t, "Loja", 500, "2026-04-10")}},
+	)
+
+	require.Empty(t, reviewed[0].Repeats)
+}
+
+// Importing a file and reviewing it again finds every line repeated, whatever is
+// in it, and nothing is lost on the way.
+func FuzzReviewedAgainEverythingIsRepeated(f *testing.F) {
+	f.Add([]byte{1, 1, 2, 3, 3, 3})
+	f.Add([]byte{})
+	f.Fuzz(func(t *testing.T, seeds []byte) {
+		names := [...]string{"Café", "CAFE 2", "Feira"}
+		file := ledger.ImportedFile{Entries: make([]ledger.Entry, 0, len(seeds))}
+		stored := make([]ledger.Transaction, 0, len(seeds))
+		var total money.Cents
+		for _, seed := range seeds {
+			entry := spent(t, names[int(seed)%len(names)], money.Cents(seed%4)+1, "2026-04-10")
+			file.Entries = append(file.Entries, entry)
+			stored = append(stored, ledger.Transaction{Entry: entry})
+			total += entry.Amount
+		}
+
+		for _, entry := range ledger.ReviewFiles([]ledger.ImportedFile{file}, nil) {
+			require.Empty(t, entry.Repeats, "a file never repeats itself")
+			total -= entry.Amount
+		}
+		require.Zero(t, total)
+		for _, entry := range ledger.ReviewFiles([]ledger.ImportedFile{file}, stored) {
+			require.NotEmpty(t, entry.Repeats)
+		}
+	})
+}
+
+func spent(t *testing.T, description string, amount money.Cents, day string) ledger.Entry {
+	t.Helper()
+	return ledger.Entry{
+		Description: description, Category: category.Other, Direction: flow.Expense, Amount: amount, Date: date(t, day),
+	}
+}

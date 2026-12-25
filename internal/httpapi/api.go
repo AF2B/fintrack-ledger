@@ -18,6 +18,8 @@ const (
 	maxFileBytes     = 32 << 20
 	archivesPath     = "/archives"
 	backupPath       = "/backup"
+	reviewPath       = "/transactions/review"
+	batchPath        = "/transactions/batch"
 	readinessTimeout = 2 * time.Second
 )
 
@@ -34,6 +36,7 @@ type RequestObserver interface {
 // Store keeps everything the API serves.
 type Store interface {
 	TransactionStore
+	BatchStore
 	CategoryStore
 	PlanStore
 	RecurringStore
@@ -77,6 +80,7 @@ func (a *api) routes() http.Handler {
 	mux.HandleFunc("GET /healthz", a.handleHealth)
 	mux.HandleFunc("GET /readyz", a.handleReadiness)
 	a.transactionRoutes(mux)
+	a.batchRoutes(mux)
 	a.categoryRoutes(mux)
 	a.planRoutes(mux)
 	a.recurringRoutes(mux)

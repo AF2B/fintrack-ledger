@@ -20,7 +20,7 @@ const (
 	transactionColumns = `id, description, category, direction, amount_cents, occurred_on, note,
     plan_id, installment_number, installment_count, archive_id IS NOT NULL`
 
-	selectMonth = `
+	selectMonths = `
 SELECT ` + transactionColumns + `
 FROM transactions
 WHERE owner_id = $1 AND occurred_on >= $2 AND occurred_on < $3 AND ` + ofMonths + `
@@ -31,7 +31,7 @@ ORDER BY occurred_on, id`
     SELECT id FROM archives WHERE owner_id = $1 AND month IS NOT NULL
 ))`
 
-	selectMonths = `
+	selectMonthNames = `
 SELECT DISTINCT date_trunc('month', occurred_on)::date AS month
 FROM transactions
 WHERE owner_id = $1 AND ` + ofMonths + `
@@ -65,23 +65,39 @@ func (s *Store) Month(
 	owner ledger.OwnerID,
 	month calendar.Month,
 ) ([]ledger.Transaction, error) {
-	rows, err := s.pool.Query(ctx, selectMonth,
-		uuid.UUID(owner), month.Day(1).Time(), month.AddMonths(1).Day(1).Time())
+	return s.MonthRange(ctx, owner, month, month)
+}
+
+// MonthRange returns every entry of a sequence of months, sorted by day.
+//
+// Parameters:
+//   - ctx: bounds the read
+//   - owner: person the entries belong to
+//   - first: first month
+//   - last: last month, included
+func (s *Store) MonthRange(
+	ctx context.Context,
+	owner ledger.OwnerID,
+	first calendar.Month,
+	last calendar.Month,
+) ([]ledger.Transaction, error) {
+	rows, err := s.pool.Query(ctx, selectMonths,
+		uuid.UUID(owner), first.Day(1).Time(), last.AddMonths(1).Day(1).Time())
 	if err != nil {
-		return nil, fmt.Errorf("query month: %w", err)
+		return nil, fmt.Errorf("query months: %w", err)
 	}
 	transactions, err := pgx.CollectRows(rows, scanTransaction)
 	if err != nil {
-		return nil, fmt.Errorf("read month: %w", err)
+		return nil, fmt.Errorf("read months: %w", err)
 	}
 	return transactions, nil
 }
 
 // Months returns every month that has entries, the latest first.
 func (s *Store) Months(ctx context.Context, owner ledger.OwnerID) ([]calendar.Month, error) {
-	rows, err := s.pool.Query(ctx, selectMonths, uuid.UUID(owner))
+	rows, err := s.pool.Query(ctx, selectMonthNames, uuid.UUID(owner))
 	if err != nil {
-		return nil, fmt.Errorf("query months: %w", err)
+		return nil, fmt.Errorf("query names of months: %w", err)
 	}
 	months, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (calendar.Month, error) {
 		var first time.Time
@@ -89,7 +105,7 @@ func (s *Store) Months(ctx context.Context, owner ledger.OwnerID) ([]calendar.Mo
 		return calendar.MonthOf(first), err
 	})
 	if err != nil {
-		return nil, fmt.Errorf("read months: %w", err)
+		return nil, fmt.Errorf("read names of months: %w", err)
 	}
 	return months, nil
 }
@@ -233,13 +249,19 @@ func recordedBefore(
 	if err != nil {
 		return nil, fmt.Errorf("read repeated request: %w", err)
 	}
+	return recorded, checkSame(recorded, wanted)
+}
+
+// checkSame refuses a repeated request that does not ask for what the first one
+// recorded. Nothing recorded means that this is the first.
+func checkSame(recorded []ledger.Transaction, wanted []ledger.Entry) error {
 	isSame := slices.EqualFunc(recorded, wanted, func(stored ledger.Transaction, entry ledger.Entry) bool { //nolint:gocritic // signature of slices
 		return stored.Entry == entry
 	})
 	if len(recorded) > 0 && !isSame {
-		return nil, ledger.ErrAlreadySent
+		return ledger.ErrAlreadySent
 	}
-	return recorded, nil
+	return nil
 }
 
 // checkEditable refuses an entry that does not exist or is archived.
@@ -257,6 +279,16 @@ func checkEditable(
 		return ledger.ErrMonthClosed
 	}
 	return nil
+}
+
+// entryColumns names what [entryArguments] fills in, to copy many entries at once.
+//
+// Parameters:
+//   - key: column of the second key, after the owner
+func entryColumns(key string) []string {
+	return []string{
+		"owner_id", key, "description", "category", "direction", "amount_cents", "occurred_on", "note",
+	}
 }
 
 // entryArguments appends the columns of an entry to the keys of a statement.

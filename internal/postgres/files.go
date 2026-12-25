@@ -22,11 +22,6 @@ ORDER BY occurred_on, id`
 	selectImport = `SELECT id FROM archives WHERE owner_id = $1 AND name = $2 AND origin = $3`
 )
 
-// importedColumns are the columns of an entry that comes from a file.
-var importedColumns = []string{
-	"owner_id", "archive_id", "description", "category", "direction", "amount_cents", "occurred_on", "note",
-}
-
 // ArchivedTransactions returns every archived entry, sorted by day.
 func (s *Store) ArchivedTransactions(ctx context.Context, owner ledger.OwnerID) ([]ledger.Transaction, error) {
 	rows, err := s.pool.Query(ctx, selectArchived, uuid.UUID(owner))
@@ -86,7 +81,7 @@ func importFile(
 	if err != nil {
 		return duplicate(err)
 	}
-	_, err = tx.CopyFrom(ctx, pgx.Identifier{"transactions"}, importedColumns,
+	_, err = tx.CopyFrom(ctx, pgx.Identifier{"transactions"}, entryColumns("archive_id"),
 		pgx.CopyFromSlice(len(file.Entries), func(index int) ([]any, error) {
 			return entryArguments(&file.Entries[index], uuid.UUID(owner), archiveID), nil
 		}))

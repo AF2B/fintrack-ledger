@@ -10,8 +10,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// upload sends files, by name, and checks the status.
+// upload archives files, by name, and checks the status.
 func (p person) upload(wantStatus int, files map[string][]byte) []byte {
+	p.t.Helper()
+	return p.uploadTo("/archives", wantStatus, files)
+}
+
+// uploadTo is upload to any address that receives files.
+func (p person) uploadTo(path string, wantStatus int, files map[string][]byte) []byte {
 	p.t.Helper()
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
@@ -22,7 +28,7 @@ func (p person) upload(wantStatus int, files map[string][]byte) []byte {
 		require.NoError(p.t, err)
 	}
 	require.NoError(p.t, form.Close())
-	request := httptest.NewRequestWithContext(p.t.Context(), http.MethodPost, "/archives", &body)
+	request := httptest.NewRequestWithContext(p.t.Context(), http.MethodPost, path, &body)
 	request.Header.Set("X-Owner-ID", p.owner)
 	request.Header.Set("Content-Type", form.FormDataContentType())
 	recorder := httptest.NewRecorder()

@@ -34,11 +34,12 @@ func limitBody(next http.Handler) http.Handler {
 	common := http.MaxBytesHandler(next, maxBodyBytes)
 	files := http.MaxBytesHandler(next, maxFileBytes)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == archivesPath || r.URL.Path == backupPath {
+		switch r.URL.Path {
+		case archivesPath, backupPath, reviewPath, batchPath:
 			files.ServeHTTP(w, r)
-			return
+		default:
+			common.ServeHTTP(w, r)
 		}
-		common.ServeHTTP(w, r)
 	})
 }
 
