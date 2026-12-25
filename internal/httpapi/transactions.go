@@ -27,7 +27,7 @@ const (
 type TransactionStore interface {
 	Month(ctx context.Context, owner ledger.OwnerID, month calendar.Month) ([]ledger.Transaction, error)
 	Months(ctx context.Context, owner ledger.OwnerID) ([]calendar.Month, error)
-	Create(ctx context.Context, owner ledger.OwnerID, entry *ledger.Entry) (ledger.Transaction, error)
+	Create(ctx context.Context, owner ledger.OwnerID, requestID *uuid.UUID, entry *ledger.Entry) (ledger.Transaction, error)
 	Update(ctx context.Context, owner ledger.OwnerID, id uuid.UUID, entry *ledger.Entry) error
 	Delete(ctx context.Context, owner ledger.OwnerID, id uuid.UUID) error
 	Clear(ctx context.Context, owner ledger.OwnerID) error
@@ -76,11 +76,15 @@ func (a *api) handleMonth(w http.ResponseWriter, r *http.Request, owner ledger.O
 }
 
 func (a *api) handleCreate(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
+	key, err := requestKey(r)
+	if err != nil {
+		return err
+	}
 	entry, err := readEntry(r)
 	if err != nil {
 		return err
 	}
-	created, err := a.store.Create(r.Context(), owner, entry)
+	created, err := a.store.Create(r.Context(), owner, key, entry)
 	if err != nil {
 		return err
 	}

@@ -70,12 +70,21 @@ func (p person) another() person {
 // call sends a request and checks the status. A nil body sends none.
 func (p person) call(method, path string, body any, wantStatus int) []byte {
 	p.t.Helper()
+	return p.callOnce(method, path, "", body, wantStatus)
+}
+
+// callOnce is call with a key that names the request. An empty one sends none.
+func (p person) callOnce(method, path, key string, body any, wantStatus int) []byte {
+	p.t.Helper()
 	var content bytes.Buffer
 	if body != nil {
 		require.NoError(p.t, json.NewEncoder(&content).Encode(body))
 	}
 	request := httptest.NewRequestWithContext(p.t.Context(), method, path, &content)
 	request.Header.Set("X-Owner-ID", p.owner)
+	if key != "" {
+		request.Header.Set("Idempotency-Key", key)
+	}
 	recorder := httptest.NewRecorder()
 	p.handler.ServeHTTP(recorder, request)
 	require.Equal(p.t, wantStatus, recorder.Code, recorder.Body.String())
