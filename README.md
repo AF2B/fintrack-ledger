@@ -12,6 +12,47 @@ make run       # http://127.0.0.1:8081
 
 `make` lists every target; `make ci` is what the pipeline runs.
 
+## Architecture
+
+An arrow means "imports". The rules are in the middle and know nothing about HTTP,
+Excel or the database. The packages of support (`httpserver`, `logging` and
+`telemetry`) are left out.
+
+```mermaid
+flowchart TD
+  cmd["cmd<br/>settings and start"] --> httpapi["httpapi<br/>routes and answers"]
+  cmd --> postgres["postgres<br/>tables and transactions"]
+  httpapi --> ledger["ledger<br/>rules of entries, plans and months"]
+  httpapi --> sheet["sheet<br/>Excel files"]
+  sheet --> ledger
+  postgres --> ledger
+  ledger --> domain["fintrack-domain<br/>money and dates"]
+```
+
+Every write of a person waits for the previous one of the same person. This is what
+happens to a new entry:
+
+```mermaid
+flowchart TD
+  request([New entry]) --> valid{{"Are the values valid?"}}
+  valid -->|no| invalid(["422 with the fields"])
+  valid -->|yes| lock[Transaction, one per person at a time]
+  lock --> sent{{"Was this Idempotency-Key<br/>already used?"}}
+  sent -->|"yes, same content"| same([The entry that already exists])
+  sent -->|"yes, other content"| already(["409 already_sent"])
+  sent -->|no| closed{{"Is the month closed?"}}
+  closed -->|yes| conflict(["409 month_closed"])
+  closed -->|no| write([Entry recorded])
+```
+
+The life of a month:
+
+```mermaid
+flowchart LR
+  open(["Open<br/>add, change and remove"]) -->|"close, when it has entries"| closed(["Closed<br/>only read and export"])
+  closed -->|reopen| open
+```
+
 ## API
 
 | Path | What it does |
