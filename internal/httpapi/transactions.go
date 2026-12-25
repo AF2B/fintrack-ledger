@@ -17,6 +17,7 @@ import (
 
 const (
 	searchQuery    = "search"
+	tagQuery       = "tag"
 	categoryQuery  = "category"
 	directionQuery = "direction"
 	fromQuery      = "from"
@@ -158,6 +159,7 @@ func readFilter(r *http.Request) (*ledger.Filter, error) {
 	to, toErr := optionalQuery(r, toQuery, calendar.ParseDate)
 	return &ledger.Filter{
 		Search:    r.URL.Query().Get(searchQuery),
+		Tag:       r.URL.Query().Get(tagQuery),
 		Category:  categoryID,
 		Direction: direction,
 		From:      from,

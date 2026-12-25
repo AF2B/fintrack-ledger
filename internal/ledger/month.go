@@ -18,6 +18,7 @@ const dropped = -1
 // Filter narrows the entries of a month. A zero field accepts everything.
 type Filter struct {
 	Search    string
+	Tag       string
 	Category  category.ID
 	Direction flow.Direction
 	From      calendar.Date
@@ -54,6 +55,7 @@ type MonthView struct {
 	Count        int             `json:"count"`
 	Summary      Summary         `json:"summary"`
 	Spending     []CategoryTotal `json:"spending"`
+	Tags         []TagTotal      `json:"tags"`
 	Balance      []BalancePoint  `json:"balance"`
 }
 
@@ -75,6 +77,7 @@ func ViewMonth(
 		Count:        len(transactions),
 		Summary:      Summarize(transactions),
 		Spending:     spendingByCategory(transactions),
+		Tags:         totalTags(transactions),
 		Balance:      runningBalance(transactions),
 	}
 }
@@ -97,6 +100,7 @@ func (f *Filter) apply(transactions []Transaction) []Transaction {
 func (f *Filter) accepts(entry *Entry, search string) bool {
 	return strings.Contains(foldText(entry.Description), search) &&
 		(f.Category == category.ID{} || f.Category == entry.Category) &&
+		(f.Tag == "" || containsTag(entry.Tags(), f.Tag)) &&
 		(f.Direction == 0 || f.Direction == entry.Direction) &&
 		(f.From.IsZero() || entry.Date.Compare(f.From) >= 0) &&
 		(f.To.IsZero() || entry.Date.Compare(f.To) <= 0)
