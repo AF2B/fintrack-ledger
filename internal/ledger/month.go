@@ -4,12 +4,16 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/AF2B/fintrack-domain/calendar"
 	"github.com/AF2B/fintrack-domain/category"
 	"github.com/AF2B/fintrack-domain/flow"
 	"github.com/AF2B/fintrack-domain/money"
 )
+
+// dropped is how [strings.Map] takes a letter out.
+const dropped = -1
 
 // Filter narrows the entries of a month. A zero field accepts everything.
 type Filter struct {
@@ -80,7 +84,7 @@ func ViewMonth(
 func isArchived(transaction Transaction) bool { return transaction.Archived } //nolint:gocritic // signature of slices
 
 func (f *Filter) apply(transactions []Transaction) []Transaction {
-	search := strings.ToLower(strings.TrimSpace(f.Search))
+	search := foldText(strings.TrimSpace(f.Search))
 	matches := make([]Transaction, 0, len(transactions))
 	for index := range transactions {
 		if f.accepts(&transactions[index].Entry, search) {
@@ -91,11 +95,42 @@ func (f *Filter) apply(transactions []Transaction) []Transaction {
 }
 
 func (f *Filter) accepts(entry *Entry, search string) bool {
-	return strings.Contains(strings.ToLower(entry.Description), search) &&
+	return strings.Contains(foldText(entry.Description), search) &&
 		(f.Category == category.ID{} || f.Category == entry.Category) &&
 		(f.Direction == 0 || f.Direction == entry.Direction) &&
 		(f.From.IsZero() || entry.Date.Compare(f.From) >= 0) &&
 		(f.To.IsZero() || entry.Date.Compare(f.To) <= 0)
+}
+
+// foldText writes a text as people type it in a hurry: in lower case and without
+// accents, so that "farmacia" finds "Farmácia".
+func foldText(text string) string {
+	return strings.Map(foldLetter, strings.ToLower(text))
+}
+
+// foldLetter takes the accent out of a letter of Portuguese or of the languages
+// around it. Some systems write the accent as a mark after the letter.
+func foldLetter(letter rune) rune {
+	switch letter {
+	case 'á', 'à', 'â', 'ã', 'ä':
+		return 'a'
+	case 'é', 'è', 'ê', 'ë':
+		return 'e'
+	case 'í', 'ì', 'î', 'ï':
+		return 'i'
+	case 'ó', 'ò', 'ô', 'õ', 'ö':
+		return 'o'
+	case 'ú', 'ù', 'û', 'ü':
+		return 'u'
+	case 'ç':
+		return 'c'
+	case 'ñ':
+		return 'n'
+	}
+	if unicode.Is(unicode.Mn, letter) {
+		return dropped
+	}
+	return letter
 }
 
 // Summarize totals a set of entries.

@@ -153,3 +153,17 @@ func april(t *testing.T) calendar.Month {
 	require.NoError(t, err)
 	return parsed
 }
+
+func TestSearchForgivesAccents(t *testing.T) {
+	entries := []ledger.Transaction{
+		{Description: "Farmácia São João"},
+		{Description: "Padaria"},
+	}
+	for search, want := range map[string]int{
+		"farmacia": 1, "FARMÁCIA": 1, "sao joao": 1, "Sa\u0303o": 1,
+		"padária": 1, "a": 2, "": 2, "mercado": 0,
+	} {
+		view := ledger.ViewMonth(entries[0].Date.Month(), entries, &ledger.Filter{Search: search})
+		require.Len(t, view.Transactions, want, search)
+	}
+}
