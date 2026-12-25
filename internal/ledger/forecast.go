@@ -1,0 +1,159 @@
+package ledger
+
+import (
+	"cmp"
+	"slices"
+
+	"github.com/AF2B/fintrack-domain/calendar"
+	"github.com/AF2B/fintrack-domain/flow"
+	"github.com/AF2B/fintrack-domain/money"
+)
+
+const (
+	// ForecastMonths is how many months a forecast has, with the current one.
+	ForecastMonths = 6
+	// UpcomingDays is how many days ahead the upcoming expenses look, after today.
+	UpcomingDays = 7
+)
+
+// Forecast is the balance that the next months end with when nothing else
+// happens: only what is recorded or repeats every month counts.
+type Forecast struct {
+	Starting money.Cents     `json:"starting_cents"`
+	Months   []ForecastMonth `json:"months"`
+}
+
+// ForecastMonth is one month of a forecast.
+type ForecastMonth struct {
+	Month       calendar.Month `json:"month"`
+	Summary     Summary        `json:"summary"`
+	Accumulated money.Cents    `json:"accumulated_cents"`
+}
+
+// ExpectedEntry is an entry that a month has, or is about to have.
+type ExpectedEntry struct {
+	Entry
+
+	// Recorded is false when only the recurring entry exists, not yet the one of
+	// the month.
+	Recorded bool `json:"recorded"`
+}
+
+// NewForecast adds up the next months.
+//
+// Parameters:
+//   - starting: balance of everything before the first month
+//   - first: first month of the forecast
+//   - transactions: every entry of the [ForecastMonths] months
+//   - recurring: every recurring entry
+func NewForecast(
+	starting money.Cents,
+	first calendar.Month,
+	transactions []Transaction,
+	recurring []Recurring,
+) Forecast {
+	forecast := Forecast{Starting: starting, Months: make([]ForecastMonth, 0, ForecastMonths)}
+	byMonth := groupByMonth(transactions)
+	accumulated := starting
+	for ahead := range ForecastMonths {
+		month := first.AddMonths(ahead)
+		summary := sumEntries(entriesOf(month, byMonth[month], recurring))
+		accumulated += summary.Balance
+		forecast.Months = append(forecast.Months, ForecastMonth{
+			Month: month, Summary: summary, Accumulated: accumulated,
+		})
+	}
+	return forecast
+}
+
+// Upcoming lists the expenses from today until [UpcomingDays] later, by day.
+//
+// Parameters:
+//   - today: first day
+//   - transactions: every entry of the months of these days
+//   - recurring: every recurring entry
+func Upcoming(
+	today calendar.Date,
+	transactions []Transaction,
+	recurring []Recurring,
+) []ExpectedEntry {
+	last := UpcomingEnd(today)
+	byMonth := groupByMonth(transactions)
+	expenses := make([]ExpectedEntry, 0, len(recurring))
+	for month := today.Month(); month.Compare(last.Month()) <= 0; month = month.AddMonths(1) {
+		for _, expense := range entriesOf(month, byMonth[month], recurring) {
+			if expense.Direction == flow.Expense &&
+				expense.Date.Compare(today) >= 0 && expense.Date.Compare(last) <= 0 {
+				expenses = append(expenses, expense)
+			}
+		}
+	}
+	slices.SortStableFunc(expenses, func(left, right ExpectedEntry) int { //nolint:gocritic // signature of slices
+		return cmp.Or(left.Date.Compare(right.Date), cmp.Compare(left.Description, right.Description))
+	})
+	return expenses
+}
+
+// UpcomingEnd is the last day that [Upcoming] looks at.
+func UpcomingEnd(today calendar.Date) calendar.Date {
+	return calendar.DateOf(today.Time().AddDate(0, 0, UpcomingDays))
+}
+
+func groupByMonth(transactions []Transaction) map[calendar.Month][]Transaction {
+	byMonth := make(map[calendar.Month][]Transaction, ForecastMonths)
+	for index := range transactions {
+		month := transactions[index].Date.Month()
+		byMonth[month] = append(byMonth[month], transactions[index])
+	}
+	return byMonth
+}
+
+// entriesOf returns what a month has, and the recurring entries that it does not
+// have yet. A closed month receives nothing else.
+func entriesOf(
+	month calendar.Month,
+	recorded []Transaction,
+	recurring []Recurring,
+) []ExpectedEntry {
+	entries := make([]ExpectedEntry, 0, len(recorded)+len(recurring))
+	known := make(map[Entry]struct{}, len(recorded))
+	for index := range recorded {
+		entry := recorded[index].Entry
+		entries = append(entries, ExpectedEntry{Entry: entry, Recorded: true})
+		entry.Note = "" // applying a recurring entry does not compare it
+		known[entry] = struct{}{}
+	}
+	if slices.ContainsFunc(recorded, isArchived) {
+		return entries
+	}
+	for index := range recurring {
+		entry := *recurring[index].In(month)
+		same := entry
+		same.Note = ""
+		_, exists := known[same]
+		if exists || recurring[index].reached(month) {
+			continue
+		}
+		entries = append(entries, ExpectedEntry{Entry: entry})
+	}
+	return entries
+}
+
+// reached tells whether the entry was already applied to the month, or to a later
+// one: what a person changed or deleted there since then stays that way.
+func (r *Recurring) reached(month calendar.Month) bool {
+	return r.LastMonth != nil && r.LastMonth.Compare(month) >= 0
+}
+
+func sumEntries(entries []ExpectedEntry) Summary {
+	var income, expense money.Cents
+	for index := range entries {
+		switch entries[index].Direction {
+		case flow.Income:
+			income += entries[index].Amount
+		case flow.Expense:
+			expense += entries[index].Amount
+		}
+	}
+	return newSummary(income, expense)
+}

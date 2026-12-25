@@ -1,0 +1,94 @@
+package httpapi_test
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+type forecastBody struct {
+	Starting int `json:"starting_cents"`
+	Months   []struct {
+		Month   string
+		Summary struct {
+			Income  int `json:"income_cents"`
+			Expense int `json:"expense_cents"`
+		}
+		Accumulated int `json:"accumulated_cents"`
+	}
+}
+
+type upcomingBody struct {
+	Days     int
+	Expenses []struct {
+		Description string
+		Date        string
+		Recorded    bool
+	}
+}
+
+func (p person) forecast() forecastBody {
+	p.t.Helper()
+	return read[forecastBody](p.t, p.call(http.MethodGet, "/months/forecast", nil, http.StatusOK))
+}
+
+func TestForecastCountsWhatIsAlreadyKnown(t *testing.T) {
+	person := newPerson(t)
+	person.call(http.MethodPost, "/transactions", entry("Salário", "outro", "entrada", 100000, "2025-12-05"), http.StatusCreated)
+	person.call(http.MethodPost, "/recurring", recurringEntry("Aluguel", 30000, 31), http.StatusCreated)
+	purchase := entry("Notebook", "outro", "saida", 20000, today)
+	purchase["installments"] = 2
+	person.call(http.MethodPost, "/installment-plans", purchase, http.StatusCreated)
+
+	before := person.forecast()
+
+	require.Equal(t, 100000, before.Starting)
+	accumulated := make(map[string]int, len(before.Months))
+	for _, month := range before.Months {
+		accumulated[month.Month] = month.Accumulated
+	}
+	require.Equal(t, map[string]int{
+		"2026-04": 60000, "2026-05": 20000, "2026-06": -10000, "2026-07": -40000, "2026-08": -70000, "2026-09": -100000,
+	}, accumulated)
+
+	require.Equal(t, 1, person.apply("/recurring", "2026-04"))
+	require.Equal(t, before, person.forecast(), "recording what was expected changes nothing")
+	require.Zero(t, person.another().forecast().Months[0].Accumulated)
+}
+
+// A person who deleted or changed the entry of the month did it on purpose.
+func TestForecastDoesNotExpectAnAppliedEntryAgain(t *testing.T) {
+	person := newPerson(t)
+	person.call(http.MethodPost, "/recurring", recurringEntry("Luz", 10000, 20), http.StatusCreated)
+	person.apply("/recurring", "2026-04")
+	path := "/transactions/" + person.month("2026-04").Transactions[0].ID
+	person.call(http.MethodPut, path, entry("Luz", "moradia", "saida", 12345, "2026-04-20"), http.StatusNoContent)
+	require.Equal(t, 12345, person.forecast().Months[0].Summary.Expense)
+
+	person.call(http.MethodDelete, path, nil, http.StatusNoContent)
+	person.call(http.MethodPost, "/transactions", entry("x", "outro", "saida", 1, today), http.StatusCreated)
+	person.call(http.MethodPost, "/months/2026-04/close", nil, http.StatusNoContent)
+	person.call(http.MethodPost, "/recurring", recurringEntry("Água", 500, 20), http.StatusCreated)
+	forecast := person.forecast()
+	require.Equal(t, 1, forecast.Months[0].Summary.Expense, "a closed month receives nothing else")
+	require.Equal(t, 10500, forecast.Months[1].Summary.Expense)
+}
+
+func TestUpcomingExpenses(t *testing.T) {
+	person := newPerson(t)
+	upcoming := func() upcomingBody {
+		return read[upcomingBody](t, person.call(http.MethodGet, "/transactions/upcoming", nil, http.StatusOK))
+	}
+	require.NotNil(t, upcoming().Expenses, "an empty list, never null")
+
+	person.call(http.MethodPost, "/recurring", recurringEntry("Luz", 10000, 20), http.StatusCreated)
+	require.Equal(t, 7, upcoming().Days)
+	require.Len(t, upcoming().Expenses, 1)
+	require.False(t, upcoming().Expenses[0].Recorded)
+
+	person.apply("/recurring", "2026-04")
+	require.Len(t, upcoming().Expenses, 1)
+	require.True(t, upcoming().Expenses[0].Recorded)
+	require.Equal(t, "2026-04-20", upcoming().Expenses[0].Date)
+}
