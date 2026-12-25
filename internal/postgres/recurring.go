@@ -1,0 +1,252 @@
+package postgres
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/AF2B/fintrack-domain/calendar"
+	"github.com/AF2B/fintrack-domain/category"
+	"github.com/AF2B/fintrack-domain/flow"
+
+	"github.com/AF2B/fintrack-ledger/internal/ledger"
+)
+
+const (
+	recurringColumns = `id, description, category, direction, amount_cents, day, note, last_month`
+
+	selectRecurring = `
+SELECT ` + recurringColumns + `
+FROM recurring_entries
+WHERE owner_id = $1
+ORDER BY day, description, id`
+
+	insertRecurring = `
+INSERT INTO recurring_entries (owner_id, description, category, direction, amount_cents, day, note)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id`
+
+	recurringExists = `
+SELECT EXISTS (
+    SELECT 1 FROM recurring_entries
+    WHERE owner_id = $1 AND description = $2 AND category = $3 AND direction = $4
+      AND amount_cents = $5 AND day = $6
+)`
+
+	updateRecurring = `
+UPDATE recurring_entries
+SET description = $3, category = $4, direction = $5, amount_cents = $6, day = $7, note = $8
+WHERE owner_id = $1 AND id = $2
+RETURNING id`
+
+	deleteRecurring = `DELETE FROM recurring_entries WHERE owner_id = $1 AND id = $2 RETURNING id`
+
+	// applyRecurring also skips an entry that a person typed by hand.
+	applyRecurring = `
+INSERT INTO transactions (
+    owner_id, recurring_id, recurring_month,
+    description, category, direction, amount_cents, occurred_on, note
+)
+SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9
+WHERE NOT EXISTS (
+    SELECT 1 FROM transactions
+    WHERE owner_id = $1 AND description = $4 AND category = $5 AND amount_cents = $7 AND occurred_on = $8
+)
+ON CONFLICT (owner_id, recurring_id, recurring_month) WHERE recurring_id IS NOT NULL DO NOTHING`
+
+	markRecurring = `
+UPDATE recurring_entries
+SET last_month = greatest(last_month, $3)
+WHERE owner_id = $1 AND id = $2`
+)
+
+// Recurring returns every recurring entry of the owner.
+func (s *Store) Recurring(ctx context.Context, owner ledger.OwnerID) ([]ledger.Recurring, error) {
+	rows, err := s.pool.Query(ctx, selectRecurring, uuid.UUID(owner))
+	if err != nil {
+		return nil, fmt.Errorf("query recurring entries: %w", err)
+	}
+	recurring, err := pgx.CollectRows(rows, scanRecurring)
+	if err != nil {
+		return nil, fmt.Errorf("read recurring entries: %w", err)
+	}
+	return recurring, nil
+}
+
+// CreateRecurring records an entry, already normalized. The error is
+// [ledger.ErrDuplicate] when an equal one exists.
+func (s *Store) CreateRecurring(
+	ctx context.Context,
+	owner ledger.OwnerID,
+	input *ledger.RecurringInput,
+) (ledger.Recurring, error) {
+	created := ledger.Recurring{RecurringInput: *input}
+	err := s.write(ctx, owner, func(tx pgx.Tx) error {
+		if err := checkCategory(ctx, tx, owner, input.Category); err != nil {
+			return err
+		}
+		var exists bool
+		err := tx.QueryRow(ctx, recurringExists, uuid.UUID(owner), input.Description,
+			input.Category.String(), input.Direction.String(), int64(input.Amount), input.Day).Scan(&exists)
+		if err != nil {
+			return err
+		}
+		if exists {
+			return ledger.ErrDuplicate
+		}
+		return tx.QueryRow(ctx, insertRecurring, recurringArguments(input, uuid.UUID(owner))...).Scan(&created.ID)
+	})
+	if err != nil {
+		return ledger.Recurring{}, fmt.Errorf("create recurring entry: %w", err)
+	}
+	return created, nil
+}
+
+// UpdateRecurring replaces the content of a recurring entry. What it already
+// created stays as it is.
+func (s *Store) UpdateRecurring(
+	ctx context.Context,
+	owner ledger.OwnerID,
+	id uuid.UUID,
+	input *ledger.RecurringInput,
+) error {
+	err := s.write(ctx, owner, func(tx pgx.Tx) error {
+		if err := checkCategory(ctx, tx, owner, input.Category); err != nil {
+			return err
+		}
+		return notFound(tx.QueryRow(ctx, updateRecurring, recurringArguments(input, uuid.UUID(owner), id)...).Scan(&id))
+	})
+	if err != nil {
+		return fmt.Errorf("update recurring entry: %w", err)
+	}
+	return nil
+}
+
+// DeleteRecurring removes a recurring entry. What it already created stays.
+func (s *Store) DeleteRecurring(
+	ctx context.Context,
+	owner ledger.OwnerID,
+	id uuid.UUID,
+) error {
+	err := s.write(ctx, owner, func(tx pgx.Tx) error {
+		return notFound(tx.QueryRow(ctx, deleteRecurring, uuid.UUID(owner), id).Scan(&id))
+	})
+	if err != nil {
+		return fmt.Errorf("delete recurring entry: %w", err)
+	}
+	return nil
+}
+
+// ApplyRecurring creates the entries of a month. Applying twice creates nothing.
+//
+// Parameters:
+//   - ctx: bounds the write
+//   - owner: person the entries belong to
+//   - month: month that receives the entries
+//   - only: the one recurring entry to apply, or nil for all of them
+//
+// It returns how many entries were created. The error is [ledger.ErrNotFound]
+// when the one asked for does not exist.
+func (s *Store) ApplyRecurring(
+	ctx context.Context,
+	owner ledger.OwnerID,
+	month calendar.Month,
+	only *uuid.UUID,
+) (int, error) {
+	var created int
+	err := s.write(ctx, owner, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, selectRecurring, uuid.UUID(owner))
+		if err != nil {
+			return err
+		}
+		recurring, err := pgx.CollectRows(rows, scanRecurring)
+		if err != nil {
+			return err
+		}
+		if recurring, err = choose(recurring, only); err != nil {
+			return err
+		}
+		for index := range recurring {
+			inserted, err := applyOne(ctx, tx, owner, &recurring[index], month)
+			if err != nil {
+				return err
+			}
+			created += inserted
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, fmt.Errorf("apply recurring entries: %w", err)
+	}
+	return created, nil
+}
+
+// choose keeps the one entry asked for, or all of them.
+func choose(recurring []ledger.Recurring, only *uuid.UUID) ([]ledger.Recurring, error) {
+	if only == nil {
+		return recurring, nil
+	}
+	for index := range recurring {
+		if recurring[index].ID == *only {
+			return recurring[index : index+1], nil
+		}
+	}
+	return nil, ledger.ErrNotFound
+}
+
+func applyOne(
+	ctx context.Context,
+	tx pgx.Tx,
+	owner ledger.OwnerID,
+	recurring *ledger.Recurring,
+	month calendar.Month,
+) (int, error) {
+	first := month.Day(1).Time()
+	inserted, err := tx.Exec(ctx, applyRecurring,
+		entryArguments(recurring.In(month), uuid.UUID(owner), recurring.ID, first)...)
+	if err != nil {
+		return 0, err
+	}
+	_, err = tx.Exec(ctx, markRecurring, uuid.UUID(owner), recurring.ID, first)
+	return int(inserted.RowsAffected()), err
+}
+
+func recurringArguments(input *ledger.RecurringInput, keys ...any) []any {
+	return append(keys,
+		input.Description,
+		input.Category.String(),
+		input.Direction.String(),
+		int64(input.Amount),
+		input.Day,
+		input.Note,
+	)
+}
+
+func scanRecurring(row pgx.CollectableRow) (ledger.Recurring, error) {
+	var (
+		stored                      ledger.Recurring
+		categoryCode, directionCode string
+		lastMonth                   *time.Time
+	)
+	err := row.Scan(
+		&stored.ID, &stored.Description, &categoryCode, &directionCode,
+		&stored.Amount, &stored.Day, &stored.Note, &lastMonth,
+	)
+	if err != nil {
+		return ledger.Recurring{}, err
+	}
+	if stored.Category, err = category.Parse(categoryCode); err != nil {
+		return ledger.Recurring{}, err
+	}
+	if stored.Direction, err = flow.Parse(directionCode); err != nil {
+		return ledger.Recurring{}, err
+	}
+	if lastMonth != nil {
+		month := calendar.MonthOf(*lastMonth)
+		stored.LastMonth = &month
+	}
+	return stored, nil
+}
