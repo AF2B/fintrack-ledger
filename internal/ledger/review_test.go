@@ -85,13 +85,15 @@ func FuzzReviewedAgainEverythingIsRepeated(f *testing.F) {
 			total += entry.Amount
 		}
 
-		for _, entry := range ledger.ReviewFiles([]ledger.ImportedFile{file}, nil) {
-			require.Empty(t, entry.Repeats, "a file never repeats itself")
-			total -= entry.Amount
+		alone := ledger.ReviewFiles([]ledger.ImportedFile{file}, nil)
+		for index := range alone {
+			require.Empty(t, alone[index].Repeats, "a file never repeats itself")
+			total -= alone[index].Amount
 		}
 		require.Zero(t, total)
-		for _, entry := range ledger.ReviewFiles([]ledger.ImportedFile{file}, stored) {
-			require.NotEmpty(t, entry.Repeats)
+		repeated := ledger.ReviewFiles([]ledger.ImportedFile{file}, stored)
+		for index := range repeated {
+			require.NotEmpty(t, repeated[index].Repeats)
 		}
 	})
 }

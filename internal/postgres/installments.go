@@ -16,9 +16,9 @@ const (
 	insertInstallment = `
 INSERT INTO transactions (
     owner_id, plan_id, installment_number, installment_count,
-    description, category, direction, amount_cents, occurred_on, note
+    description, category, direction, amount_cents, occurred_on, note, account_id
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`
 
 	// selectPlanRequest also finds what is in a closed month.
 	selectPlanRequest = `
@@ -85,7 +85,7 @@ func (s *Store) CreatePlan(
 		if err != nil || len(recorded) > 0 {
 			return err
 		}
-		if err := checkCategory(ctx, tx, owner, installments[0].Category); err != nil {
+		if err := checkLinks(ctx, tx, owner, &installments[0]); err != nil {
 			return err
 		}
 		months := make([]calendar.Month, len(installments))

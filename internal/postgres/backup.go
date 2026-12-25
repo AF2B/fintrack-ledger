@@ -36,16 +36,20 @@ var deleteOwner = [...]string{
 	`DELETE FROM archives WHERE owner_id = $1`,
 	`DELETE FROM recurring_entries WHERE owner_id = $1`,
 	`DELETE FROM categories WHERE owner_id = $1`,
+	`DELETE FROM transfers WHERE owner_id = $1`,
+	`DELETE FROM accounts WHERE owner_id = $1`,
 }
 
 // Columns of each table, in the order a restore writes them.
 var (
 	categoryRestore    = strings.Fields(`owner_id id label icon removed`)
 	archiveRestore     = strings.Fields(`owner_id id name origin month registered_on`)
-	recurringRestore   = strings.Fields(`owner_id id last_month description category direction amount_cents day note`)
+	recurringRestore   = strings.Fields(`owner_id id last_month description category direction amount_cents day note account_id`)
 	transactionRestore = strings.Fields(`
 		owner_id id archive_id recurring_id recurring_month plan_id installment_number installment_count
-		description category direction amount_cents occurred_on note`)
+		description category direction amount_cents occurred_on note account_id`)
+	accountRestore  = strings.Fields(`owner_id id name initial_cents removed`)
+	transferRestore = strings.Fields(`owner_id id from_account_id to_account_id amount_cents occurred_on note`)
 )
 
 // errDryRun undoes a restore that was only a test.
@@ -60,6 +64,12 @@ func (s *Store) Backup(ctx context.Context, owner ledger.OwnerID) (*ledger.Backu
 			return err
 		}
 		if backup.Recurring, err = collect(ctx, tx, selectRecurring, owner, scanRecurring); err != nil {
+			return err
+		}
+		if backup.Accounts, err = collect(ctx, tx, selectAccounts, owner, scanAccount); err != nil {
+			return err
+		}
+		if backup.Transfers, err = collect(ctx, tx, selectTransfers, owner, scanTransfer); err != nil {
 			return err
 		}
 		if backup.Archives, err = collect(ctx, tx, selectArchives, owner, scanArchive); err != nil {
@@ -120,6 +130,20 @@ func restoreAll(
 		func(item *ledger.Category) []any {
 			custom, _ := item.ID.CustomID() // validated before
 			return []any{id, custom, item.Label, item.Icon, item.Removed}
+		})
+	if err != nil {
+		return err
+	}
+	err = restore(ctx, tx, "accounts", accountRestore, backup.Accounts,
+		func(item *ledger.Account) []any {
+			return []any{id, item.ID, item.Name, int64(item.Initial), item.Removed}
+		})
+	if err != nil {
+		return err
+	}
+	err = restore(ctx, tx, "transfers", transferRestore, backup.Transfers,
+		func(item *ledger.Transfer) []any {
+			return transferArguments(&item.TransferInput, id, item.ID)
 		})
 	if err != nil {
 		return err

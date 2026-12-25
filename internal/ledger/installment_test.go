@@ -134,9 +134,9 @@ func FuzzSettleKeepsTheTotal(f *testing.F) {
 		for _, id := range settlement.Removed {
 			gone[id] = true
 		}
-		for _, member := range members {
-			if !gone[member.ID] {
-				after += member.Amount
+		for index := range members {
+			if !gone[members[index].ID] {
+				after += members[index].Amount
 			}
 		}
 		require.Equal(t, money.Cents(amount), after)

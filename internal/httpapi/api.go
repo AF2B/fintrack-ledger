@@ -37,6 +37,7 @@ type RequestObserver interface {
 type Store interface {
 	TransactionStore
 	BatchStore
+	AccountStore
 	CategoryStore
 	PlanStore
 	RecurringStore
@@ -84,6 +85,7 @@ func (a *api) routes() http.Handler {
 	a.batchRoutes(mux)
 	a.selectionRoutes(mux)
 	a.categoryRoutes(mux)
+	a.accountRoutes(mux)
 	a.planRoutes(mux)
 	a.recurringRoutes(mux)
 	a.forecastRoutes(mux)

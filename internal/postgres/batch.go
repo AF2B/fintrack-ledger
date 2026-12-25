@@ -116,7 +116,9 @@ func checkBatch(
 ) error {
 	categories := make(map[category.ID]struct{}, len(category.Builtins()))
 	months := make(map[calendar.Month]struct{}, len(category.Builtins()))
+	accounts := make([]uuid.UUID, len(entries))
 	for index := range entries {
+		accounts[index] = entries[index].Account
 		categories[entries[index].Category] = struct{}{}
 		months[entries[index].Date.Month()] = struct{}{}
 	}
@@ -124,6 +126,9 @@ func checkBatch(
 		if err := checkCategory(ctx, tx, owner, id); err != nil {
 			return err
 		}
+	}
+	if err := checkAccounts(ctx, tx, owner, accounts...); err != nil {
+		return err
 	}
 	return checkOpen(ctx, tx, owner, slices.Collect(maps.Keys(months))...)
 }

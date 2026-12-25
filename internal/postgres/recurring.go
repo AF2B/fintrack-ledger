@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	recurringColumns = `id, description, category, direction, amount_cents, day, note, last_month`
+	recurringColumns = `id, description, category, direction, amount_cents, day, note, account_id, last_month`
 
 	selectRecurring = `
 SELECT ` + recurringColumns + `
@@ -25,8 +25,8 @@ WHERE owner_id = $1
 ORDER BY day, description, id`
 
 	insertRecurring = `
-INSERT INTO recurring_entries (owner_id, description, category, direction, amount_cents, day, note)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO recurring_entries (owner_id, description, category, direction, amount_cents, day, note, account_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING id`
 
 	recurringExists = `
@@ -38,7 +38,8 @@ SELECT EXISTS (
 
 	updateRecurring = `
 UPDATE recurring_entries
-SET description = $3, category = $4, direction = $5, amount_cents = $6, day = $7, note = $8
+SET description = $3, category = $4, direction = $5, amount_cents = $6, day = $7, note = $8,
+    account_id = $9
 WHERE owner_id = $1 AND id = $2
 RETURNING id`
 
@@ -49,9 +50,9 @@ RETURNING id`
 	applyRecurring = `
 INSERT INTO transactions (
     owner_id, recurring_id, recurring_month,
-    description, category, direction, amount_cents, occurred_on, note
+    description, category, direction, amount_cents, occurred_on, note, account_id
 )
-SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9
+SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 WHERE NOT EXISTS (
     SELECT 1 FROM transactions
     WHERE owner_id = $1 AND description = $4 AND category = $5 AND direction = $6
@@ -90,6 +91,9 @@ func (s *Store) CreateRecurring(
 		if err := checkCategory(ctx, tx, owner, input.Category); err != nil {
 			return err
 		}
+		if err := checkAccounts(ctx, tx, owner, input.Account); err != nil {
+			return err
+		}
 		if err := checkUnique(ctx, tx, owner, uuid.Nil, input); err != nil {
 			return err
 		}
@@ -112,6 +116,9 @@ func (s *Store) UpdateRecurring(
 ) error {
 	err := s.write(ctx, owner, func(tx pgx.Tx) error {
 		if err := checkCategory(ctx, tx, owner, input.Category); err != nil {
+			return err
+		}
+		if err := checkAccounts(ctx, tx, owner, input.Account); err != nil {
 			return err
 		}
 		err := notFound(tx.QueryRow(ctx, updateRecurring, recurringArguments(input, uuid.UUID(owner), id)...).Scan(&id))
@@ -248,6 +255,7 @@ func recurringArguments(input *ledger.RecurringInput, keys ...any) []any {
 		int64(input.Amount),
 		input.Day,
 		input.Note,
+		optionalID(input.Account),
 	)
 }
 
@@ -256,10 +264,11 @@ func scanRecurring(row pgx.CollectableRow) (ledger.Recurring, error) {
 		stored                      ledger.Recurring
 		categoryCode, directionCode string
 		lastMonth                   *time.Time
+		accountID                   *uuid.UUID
 	)
 	err := row.Scan(
 		&stored.ID, &stored.Description, &categoryCode, &directionCode,
-		&stored.Amount, &stored.Day, &stored.Note, &lastMonth,
+		&stored.Amount, &stored.Day, &stored.Note, &accountID, &lastMonth,
 	)
 	if err != nil {
 		return ledger.Recurring{}, err
@@ -269,6 +278,9 @@ func scanRecurring(row pgx.CollectableRow) (ledger.Recurring, error) {
 	}
 	if stored.Direction, err = flow.Parse(directionCode); err != nil {
 		return ledger.Recurring{}, err
+	}
+	if accountID != nil {
+		stored.Account = *accountID
 	}
 	if lastMonth != nil {
 		month := calendar.MonthOf(*lastMonth)

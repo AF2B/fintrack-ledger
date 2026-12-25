@@ -18,6 +18,7 @@ import (
 const (
 	searchQuery    = "search"
 	tagQuery       = "tag"
+	accountQuery   = "account"
 	categoryQuery  = "category"
 	directionQuery = "direction"
 	fromQuery      = "from"
@@ -154,6 +155,7 @@ func readEntry(r *http.Request) (*ledger.Entry, error) {
 
 func readFilter(r *http.Request) (*ledger.Filter, error) {
 	categoryID, categoryErr := optionalQuery(r, categoryQuery, category.Parse)
+	account, accountErr := optionalQuery(r, accountQuery, uuid.Parse)
 	direction, directionErr := optionalQuery(r, directionQuery, flow.Parse)
 	from, fromErr := optionalQuery(r, fromQuery, calendar.ParseDate)
 	to, toErr := optionalQuery(r, toQuery, calendar.ParseDate)
@@ -161,8 +163,9 @@ func readFilter(r *http.Request) (*ledger.Filter, error) {
 		Search:    r.URL.Query().Get(searchQuery),
 		Tag:       r.URL.Query().Get(tagQuery),
 		Category:  categoryID,
+		Account:   account,
 		Direction: direction,
 		From:      from,
 		To:        to,
-	}, errors.Join(categoryErr, directionErr, fromErr, toErr)
+	}, errors.Join(categoryErr, accountErr, directionErr, fromErr, toErr)
 }

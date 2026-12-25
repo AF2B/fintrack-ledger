@@ -94,6 +94,8 @@ leaves doubt goes to Outro.
 | `GET /months/forecast` | balance of the next 6 months, from what is recorded or repeats every month |
 | `GET /transactions/upcoming` | expenses of the next 7 days, recorded or not |
 | `POST /transactions/{id}/restore` | takes back an entry deleted in the last 10 minutes |
+| `/accounts`, `POST /transactions/account` | where the money is, with what each account has today; moves several entries to one |
+| `/transfers` | money that moves between two accounts: neither income nor expense |
 | `/categories` | built-in and custom categories |
 | `/installment-plans` | purchases in installments: settle, anticipate, remove |
 | `/recurring` | entries that repeat, applied once per month |
@@ -110,6 +112,8 @@ leaves doubt goes to Outro.
 - Every request carries `X-Owner-ID`, set by the gateway. **Never expose this
   service**: whoever reaches it can act as any owner.
 - A closed month never changes until it is reopened.
+- An account is optional. Its balance is the initial amount, plus its entries and
+  transfers until today.
 - An import and a restore are all or nothing.
 - `POST /transactions`, `/transactions/batch` and `/installment-plans` accept an
   `Idempotency-Key` with a UUID: the same request sent again creates nothing. `anticipate` accepts

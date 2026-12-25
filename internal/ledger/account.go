@@ -1,0 +1,85 @@
+package ledger
+
+import (
+	"errors"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"github.com/AF2B/fintrack-domain/calendar"
+	"github.com/AF2B/fintrack-domain/money"
+)
+
+const maxAccountName = 40
+
+// AccountInput is what a person writes about a place where they keep money.
+type AccountInput struct {
+	Name string `json:"name"`
+	// Initial is what the account had before its first entry. It is negative when
+	// the person owed the bank.
+	Initial money.Cents `json:"initial_cents"`
+}
+
+// Account is a stored account. A removed one still names old entries.
+type Account struct {
+	AccountInput
+
+	ID      uuid.UUID `json:"id"`
+	Removed bool      `json:"removed"`
+}
+
+// AccountBalance is an account with what it has today.
+type AccountBalance struct {
+	Account
+
+	Balance money.Cents `json:"balance_cents"`
+}
+
+// Normalized returns a copy without surrounding spaces, or an error that joins
+// one [FieldError] per invalid field.
+func (a AccountInput) Normalized() (AccountInput, error) {
+	a.Name = strings.TrimSpace(a.Name)
+	err := errors.Join(
+		checkText("name", a.Name, maxAccountName),
+		check(a.Initial >= -money.MaxAmount && a.Initial <= money.MaxAmount, "initial_cents"),
+	)
+	if err != nil {
+		return AccountInput{}, err
+	}
+	return a, nil
+}
+
+// TransferInput is money that a person moves between two accounts of their own.
+// It changes neither the income nor the expenses of the month.
+type TransferInput struct {
+	From   uuid.UUID     `json:"from"`
+	To     uuid.UUID     `json:"to"`
+	Amount money.Cents   `json:"amount_cents"`
+	Date   calendar.Date `json:"date"`
+	Note   string        `json:"note"`
+}
+
+// Transfer is a stored transfer.
+type Transfer struct {
+	TransferInput
+
+	ID uuid.UUID `json:"id"`
+}
+
+// Normalized returns a copy without surrounding spaces, or an error that joins
+// one [FieldError] per invalid field.
+func (t *TransferInput) Normalized() (*TransferInput, error) {
+	normalized := *t
+	normalized.Note = strings.TrimSpace(t.Note)
+	err := errors.Join(
+		check(t.From != uuid.Nil, "from"),
+		check(t.To != uuid.Nil && t.To != t.From, "to"),
+		checkAmount("amount_cents", t.Amount),
+		check(!t.Date.IsZero(), "date"),
+		checkOptionalText("note", normalized.Note, MaxNoteLength),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &normalized, nil
+}
