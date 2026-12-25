@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"slices"
 
+	"github.com/google/uuid"
+
 	"github.com/AF2B/fintrack-domain/calendar"
 	"github.com/AF2B/fintrack-domain/flow"
 	"github.com/AF2B/fintrack-domain/money"
@@ -108,6 +110,14 @@ func groupByMonth(transactions []Transaction) map[calendar.Month][]Transaction {
 	return byMonth
 }
 
+// identityOf leaves only what tells whether a recurring entry was already
+// recorded. Applying it compares neither the note nor the account.
+func identityOf(entry Entry) Entry { //nolint:gocritic // the copy is what it changes
+	entry.Note = ""
+	entry.Account = uuid.Nil
+	return entry
+}
+
 // entriesOf returns what a month has, and the recurring entries that it does not
 // have yet. A closed month receives nothing else.
 func entriesOf(
@@ -120,17 +130,14 @@ func entriesOf(
 	for index := range recorded {
 		entry := recorded[index].Entry
 		entries = append(entries, ExpectedEntry{Entry: entry, Recorded: true})
-		entry.Note = "" // applying a recurring entry does not compare it
-		known[entry] = struct{}{}
+		known[identityOf(entry)] = struct{}{}
 	}
 	if slices.ContainsFunc(recorded, isArchived) {
 		return entries
 	}
 	for index := range recurring {
 		entry := *recurring[index].In(month)
-		same := entry
-		same.Note = ""
-		_, exists := known[same]
+		_, exists := known[identityOf(entry)]
 		if exists || recurring[index].reached(month) {
 			continue
 		}
