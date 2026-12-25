@@ -40,6 +40,7 @@ type Store interface {
 	CategoryStore
 	PlanStore
 	RecurringStore
+	ForecastStore
 	ArchiveStore
 	FileStore
 	BackupStore
@@ -84,6 +85,7 @@ func (a *api) routes() http.Handler {
 	a.categoryRoutes(mux)
 	a.planRoutes(mux)
 	a.recurringRoutes(mux)
+	a.forecastRoutes(mux)
 	a.archiveRoutes(mux)
 	a.fileRoutes(mux)
 	a.backupRoutes(mux)

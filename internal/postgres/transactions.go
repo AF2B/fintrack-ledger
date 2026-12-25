@@ -12,6 +12,7 @@ import (
 	"github.com/AF2B/fintrack-domain/calendar"
 	"github.com/AF2B/fintrack-domain/category"
 	"github.com/AF2B/fintrack-domain/flow"
+	"github.com/AF2B/fintrack-domain/money"
 
 	"github.com/AF2B/fintrack-ledger/internal/ledger"
 )
@@ -36,6 +37,11 @@ SELECT DISTINCT date_trunc('month', occurred_on)::date AS month
 FROM transactions
 WHERE owner_id = $1 AND ` + ofMonths + `
 ORDER BY month DESC`
+
+	selectBalance = `
+SELECT coalesce(sum(CASE direction WHEN $3 THEN amount_cents ELSE -amount_cents END), 0)::bigint
+FROM transactions
+WHERE owner_id = $1 AND occurred_on < $2`
 
 	insertTransaction = `
 INSERT INTO transactions (
@@ -115,6 +121,22 @@ func (s *Store) MonthRange(
 		return nil, fmt.Errorf("read months: %w", err)
 	}
 	return transactions, nil
+}
+
+// BalanceBefore returns what is left of everything recorded before a month, with
+// the imported files.
+func (s *Store) BalanceBefore(
+	ctx context.Context,
+	owner ledger.OwnerID,
+	month calendar.Month,
+) (money.Cents, error) {
+	var balance money.Cents
+	err := s.pool.QueryRow(ctx, selectBalance,
+		uuid.UUID(owner), month.Day(1).Time(), flow.Income.String()).Scan(&balance)
+	if err != nil {
+		return 0, fmt.Errorf("read balance: %w", err)
+	}
+	return balance, nil
 }
 
 // Months returns every month that has entries, the latest first.
