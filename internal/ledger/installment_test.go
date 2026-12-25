@@ -37,6 +37,20 @@ func TestInstallmentsRefuse(t *testing.T) {
 	require.ErrorContains(t, err, "date")
 }
 
+func TestIncomeIsNotACommitment(t *testing.T) {
+	sale := plan(t, 60000, "2026-04-10", 6)
+	for index := range sale {
+		sale[index].Direction = flow.Income
+	}
+	purchase := plan(t, 20000, "2026-04-10", 2)
+
+	plans := ledger.OpenPlans(append(sale, purchase...), date(t, "2026-04-15"))
+
+	require.Len(t, plans.Plans, 2)
+	require.Equal(t, money.Cents(10000), plans.Committed)
+	require.Equal(t, money.Cents(10000), plans.CommittedSoon)
+}
+
 func TestOpenPlans(t *testing.T) {
 	open := plan(t, 60000, "2026-02-10", 6)
 	finished := plan(t, 20000, "2026-01-10", 2)
