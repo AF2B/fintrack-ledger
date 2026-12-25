@@ -67,11 +67,23 @@ flowchart TD
   direction -->|"nothing: it is a list of expenses"| lines
   lines["Each line, without sums and balances"] --> category{{"Is the category known?"}}
   category -->|yes| entry
+  category -->|"no category: suggested by the description"| entry
   category -->|"no: Outro, with the name in the note"| entry
   entry{{"Is every line valid?"}}
   entry -->|no| refused
-  entry -->|yes| recorded([Archive recorded])
+  entry -->|yes| target{{"Where to?"}}
+  target -->|"POST /archives"| recorded([Archive recorded])
+  target -->|"POST /transactions/review"| compared["Compared with the entries of the same months"]
+  compared --> chosen(["The person chooses, and sends them to /transactions/batch"])
 ```
+
+A line repeats an entry when the day, the direction and the amount are the same:
+the bank and the person rarely use the same words. Each entry is repeated only
+once by a file, since two coffees of the same price are two entries.
+
+A category is suggested by what the person did with the same description before,
+and then by usual words, such as "farmácia". A wrong one is worse than none: what
+leaves doubt goes to Outro.
 
 ## API
 
@@ -83,7 +95,9 @@ flowchart TD
 | `/recurring` | entries that repeat, applied once per month |
 | `/months/{month}/close`, `/reopen`, `/archives` | closed months, imported files and the comparison between months |
 | `/months/{month}/export`, `/archives/export` | Excel files with the entries |
-| `POST /archives` | imports spreadsheets of any format, see below |
+| `POST /archives` | imports spreadsheets of any format into the history |
+| `POST /transactions/review` | reads the same spreadsheets and records nothing: tells what is repeated and what is in a closed month |
+| `POST /transactions/batch` | records up to 5,000 entries, all or none |
 | `/backup` | everything an owner has; `PUT` replaces it, `?dry_run=true` only checks |
 
 ## Rules
@@ -93,8 +107,8 @@ flowchart TD
   service**: whoever reaches it can act as any owner.
 - A closed month never changes until it is reopened.
 - An import and a restore are all or nothing.
-- `POST /transactions` and `POST /installment-plans` accept an `Idempotency-Key`
-  with a UUID: the same request sent again creates nothing. `anticipate` accepts
+- `POST /transactions`, `/transactions/batch` and `/installment-plans` accept an
+  `Idempotency-Key` with a UUID: the same request sent again creates nothing. `anticipate` accepts
   `remaining`, the number of installments ahead on the screen, for the same reason.
 - An error follows RFC 9457: `code` is stable, `fields` names what is invalid.
 

@@ -37,8 +37,9 @@ const (
 type reader struct {
 	*layout
 
-	source     string
-	categories *categoryFinder
+	source      string
+	categories  *categoryFinder
+	suggestions *ledger.Suggestions
 }
 
 // Read returns the entries of a spreadsheet of any format that [table.Read]
@@ -48,6 +49,7 @@ type reader struct {
 //   - content: content of the file
 //   - name: name of the file, to report its problems
 //   - categories: every category of the owner, found by name
+//   - suggestions: find the category of a line that names none
 //
 // The file is refused as a whole: the error joins one [LineError] per problem. A
 // category that the owner does not have is not a problem: the entry goes to
@@ -56,6 +58,7 @@ func Read(
 	content []byte,
 	name string,
 	categories []ledger.Category,
+	suggestions *ledger.Suggestions,
 ) ([]ledger.Entry, error) {
 	sheets, err := table.Read(content)
 	if err != nil {
@@ -74,7 +77,7 @@ func Read(
 	entries := make([]ledger.Entry, 0, size)
 	problems := make([]error, 0, len(layouts))
 	for index, found := range layouts {
-		lines := reader{layout: found, source: name, categories: &finder}
+		lines := reader{layout: found, source: name, categories: &finder, suggestions: suggestions}
 		if len(layouts) > 1 {
 			lines.source = fmt.Sprintf("%s (%s)", name, names[index])
 		}
@@ -186,6 +189,9 @@ func (r *reader) readEntry(row *table.Row) (*ledger.Entry, error) {
 		Amount:      amount,
 		Date:        date,
 		Note:        note,
+	}
+	if r.cell(row, categoryColumn).Text == "" {
+		entry.Category = r.suggestions.For(entry.Description, direction)
 	}
 	normalized, err := entry.Normalized()
 	if err == nil {

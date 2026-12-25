@@ -28,6 +28,8 @@ const (
 // FileStore keeps the entries that come from files.
 type FileStore interface {
 	ArchivedTransactions(ctx context.Context, owner ledger.OwnerID) ([]ledger.Transaction, error)
+	// CategoryUses tells which category the owner gives to each description.
+	CategoryUses(ctx context.Context, owner ledger.OwnerID) ([]ledger.CategoryUse, error)
 	ImportFiles(ctx context.Context, owner ledger.OwnerID, files []ledger.ImportedFile, today calendar.Date) error
 }
 
@@ -69,19 +71,7 @@ func (a *api) handleArchived(w http.ResponseWriter, r *http.Request, owner ledge
 
 // handleImport archives every file of the request, or none of them.
 func (a *api) handleImport(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
-	// The whole body fits in memory: it is already limited.
-	if err := r.ParseMultipartForm(maxFileBytes); err != nil { //nolint:gosec // see limitBody
-		return fmt.Errorf("%w: %w", errInvalidBody, err)
-	}
-	headers := r.MultipartForm.File[filesField]
-	if len(headers) == 0 {
-		return &ledger.FieldError{Field: filesField}
-	}
-	categories, err := a.allCategories(r.Context(), owner)
-	if err != nil {
-		return err
-	}
-	files, err := readFiles(headers, categories)
+	files, err := a.readFiles(r, owner)
 	if err != nil {
 		return err
 	}
@@ -92,22 +82,42 @@ func (a *api) handleImport(w http.ResponseWriter, r *http.Request, owner ledger.
 	return nil
 }
 
-// readFiles reads every file, so that all the problems are reported at once.
-func readFiles(
-	headers []*multipart.FileHeader,
-	categories []ledger.Category,
-) ([]ledger.ImportedFile, error) {
+// readFiles reads every file of the request, so that all the problems are
+// reported at once.
+func (a *api) readFiles(r *http.Request, owner ledger.OwnerID) ([]ledger.ImportedFile, error) {
+	// The whole body fits in memory: it is already limited.
+	if err := r.ParseMultipartForm(maxFileBytes); err != nil { //nolint:gosec // see limitBody
+		return nil, fmt.Errorf("%w: %w", errInvalidBody, err)
+	}
+	headers := r.MultipartForm.File[filesField]
+	if len(headers) == 0 {
+		return nil, &ledger.FieldError{Field: filesField}
+	}
+	categories, err := a.allCategories(r.Context(), owner)
+	if err != nil {
+		return nil, err
+	}
+	uses, err := a.store.CategoryUses(r.Context(), owner)
+	if err != nil {
+		return nil, err
+	}
+	suggestions := ledger.NewSuggestions(uses, categories)
+
 	files := make([]ledger.ImportedFile, 0, len(headers))
 	problems := make([]error, 0, len(headers))
 	for _, header := range headers {
-		entries, err := readFile(header, categories)
+		entries, err := readFile(header, categories, suggestions)
 		problems = append(problems, err)
 		files = append(files, ledger.ImportedFile{Name: fileName(header), Entries: entries})
 	}
 	return files, errors.Join(problems...)
 }
 
-func readFile(header *multipart.FileHeader, categories []ledger.Category) (entries []ledger.Entry, err error) {
+func readFile(
+	header *multipart.FileHeader,
+	categories []ledger.Category,
+	suggestions *ledger.Suggestions,
+) (entries []ledger.Entry, err error) {
 	content, err := header.Open()
 	if err != nil {
 		return nil, fmt.Errorf("open file: %w", err)
@@ -117,7 +127,7 @@ func readFile(header *multipart.FileHeader, categories []ledger.Category) (entri
 	if err != nil {
 		return nil, fmt.Errorf("read file: %w", err)
 	}
-	return sheet.Read(whole, fileName(header), categories)
+	return sheet.Read(whole, fileName(header), categories, suggestions)
 }
 
 // fileName keeps the last part of the name, cut to a sane size.

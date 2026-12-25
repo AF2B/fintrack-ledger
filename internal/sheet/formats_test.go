@@ -88,7 +88,7 @@ func TestReadFilesOfOthers(t *testing.T) {
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			entries, err := sheet.Read([]byte(test.content), fileName, ledger.AllCategories(nil))
+			entries, err := sheet.Read([]byte(test.content), fileName, ledger.AllCategories(nil), noSuggestions)
 			require.NoError(t, err)
 			require.Equal(t, test.want, linesOf(entries))
 		})
@@ -100,7 +100,7 @@ func TestReadOldExcelWithASheetForEachMonth(t *testing.T) {
 	content, err := os.ReadFile("testdata/months.xls")
 	require.NoError(t, err)
 
-	entries, err := sheet.Read(content, "months.xls", ledger.AllCategories(nil))
+	entries, err := sheet.Read(content, "months.xls", ledger.AllCategories(nil), noSuggestions)
 
 	require.NoError(t, err)
 	require.Equal(t, []line{
@@ -115,7 +115,7 @@ func TestReadTellsWhichSheetHasTheProblem(t *testing.T) {
 	content, err := os.ReadFile("testdata/problems.xls")
 	require.NoError(t, err)
 
-	_, err = sheet.Read(content, "problems.xls", ledger.AllCategories(nil))
+	_, err = sheet.Read(content, "problems.xls", ledger.AllCategories(nil), noSuggestions)
 
 	require.ErrorContains(t, err, "problems.xls (Fevereiro) line 2: Data")
 }
@@ -125,7 +125,7 @@ func TestReadPrefersTheCategoryOfTheOwner(t *testing.T) {
 	uber := ledger.Category{ID: category.Custom(uuid.New()), Label: "Uber"}
 
 	entries, err := sheet.Read([]byte("Data;Categoria;Valor\n01/04/2026;uber;1\n02/04/2026;gasolina;2\n"),
-		fileName, ledger.AllCategories([]ledger.Category{uber}))
+		fileName, ledger.AllCategories([]ledger.Category{uber}), noSuggestions)
 
 	require.NoError(t, err)
 	require.Equal(t, uber.ID, entries[0].Category)
@@ -146,7 +146,7 @@ func TestReadNeverGuessesInSilence(t *testing.T) {
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			_, err := sheet.Read([]byte(test.content), fileName, ledger.AllCategories(nil))
+			_, err := sheet.Read([]byte(test.content), fileName, ledger.AllCategories(nil), noSuggestions)
 			require.ErrorIs(t, err, ledger.ErrInvalid)
 			require.ErrorContains(t, err, test.problem)
 		})
@@ -160,7 +160,7 @@ func FuzzReadOnlyReturnsValidEntries(f *testing.F) {
 	f.Add("Data;Entrada;Saída\n01/04/2026;1;\n")
 	categories := ledger.AllCategories(nil)
 	f.Fuzz(func(t *testing.T, content string) {
-		entries, err := sheet.Read([]byte(content), fileName, categories)
+		entries, err := sheet.Read([]byte(content), fileName, categories, noSuggestions)
 		if err != nil {
 			require.ErrorIs(t, err, ledger.ErrInvalid)
 			return
@@ -180,7 +180,7 @@ func BenchmarkRead(b *testing.B) {
 	categories := ledger.AllCategories(nil)
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := sheet.Read(content, fileName, categories); err != nil {
+		if _, err := sheet.Read(content, fileName, categories, noSuggestions); err != nil {
 			b.Fatal(err)
 		}
 	}
