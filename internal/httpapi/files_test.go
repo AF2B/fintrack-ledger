@@ -33,7 +33,7 @@ func (p person) upload(wantStatus int, files map[string][]byte) []byte {
 
 func TestExportedMonthCanBeImported(t *testing.T) {
 	person := newPerson(t)
-	pets := person.createCategory("Pets")
+	pets := person.createCategory("Violão")
 	person.call(http.MethodPost, "/transactions", entry("Ração", pets, "saida", 12345, "2026-04-10"), http.StatusCreated)
 	file := person.call(http.MethodGet, "/months/2026-04/export", nil, http.StatusOK)
 

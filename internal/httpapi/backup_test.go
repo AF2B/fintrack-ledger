@@ -10,7 +10,7 @@ import (
 
 func TestBackupBringsEverythingBack(t *testing.T) {
 	person := newPerson(t)
-	pets := person.createCategory("Pets")
+	pets := person.createCategory("Violão")
 	person.call(http.MethodDelete, "/categories/"+person.createCategory("Velha"), nil, http.StatusNoContent)
 	person.call(http.MethodPost, "/transactions", entry("Ração", pets, "saida", 12345, "2026-03-10"), http.StatusCreated)
 	person.call(http.MethodPost, "/recurring", recurringEntry("Aluguel", 150000, 5), http.StatusCreated)

@@ -23,7 +23,7 @@ flowchart TD
   cmd["cmd<br/>settings and start"] --> httpapi["httpapi<br/>routes and answers"]
   cmd --> postgres["postgres<br/>tables and transactions"]
   httpapi --> ledger["ledger<br/>rules of entries, plans and months"]
-  httpapi --> sheet["sheet<br/>Excel files"]
+  httpapi --> sheet["sheet<br/>spreadsheets"]
   sheet --> ledger
   postgres --> ledger
   ledger --> domain["fintrack-domain<br/>money and dates"]
@@ -53,6 +53,26 @@ flowchart LR
   closed -->|reopen| open
 ```
 
+How the import reads a spreadsheet, whoever made it (`.xlsx`, `.xls`, `.csv` and the
+others that `table`, of `fintrack-domain`, opens):
+
+```mermaid
+flowchart TD
+  file([Spreadsheet]) --> header{{"Is there a sheet with a date<br/>and an amount in the header?"}}
+  header -->|no| refused(["422 with what is wrong"])
+  header -->|yes| direction{{"What tells income<br/>from expense?"}}
+  direction -->|"a column with the word"| lines
+  direction -->|"one column for each"| lines
+  direction -->|"the minus sign"| lines
+  direction -->|"nothing: it is a list of expenses"| lines
+  lines["Each line, without sums and balances"] --> category{{"Is the category known?"}}
+  category -->|yes| entry
+  category -->|"no: Outro, with the name in the note"| entry
+  entry{{"Is every line valid?"}}
+  entry -->|no| refused
+  entry -->|yes| recorded([Archive recorded])
+```
+
 ## API
 
 | Path | What it does |
@@ -62,7 +82,8 @@ flowchart LR
 | `/installment-plans` | purchases in installments: settle, anticipate, remove |
 | `/recurring` | entries that repeat, applied once per month |
 | `/months/{month}/close`, `/reopen`, `/archives` | closed months, imported files and the comparison between months |
-| `/months/{month}/export`, `/archives/export`, `POST /archives` | Excel files |
+| `/months/{month}/export`, `/archives/export` | Excel files with the entries |
+| `POST /archives` | imports spreadsheets of any format, see below |
 | `/backup` | everything an owner has; `PUT` replaces it, `?dry_run=true` only checks |
 
 ## Rules
