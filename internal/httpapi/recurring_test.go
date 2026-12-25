@@ -22,13 +22,15 @@ func recurringEntry(description string, amount, day int) object {
 func (p person) apply(path, month string) int {
 	p.t.Helper()
 	return read[struct{ Created int }](p.t, p.call(
-		http.MethodPost, path+"/apply?month="+month, nil, http.StatusOK)).Created
+		http.MethodPost, path+"/apply?month="+month, nil, http.StatusOK,
+	)).Created
 }
 
 func TestRecurringEntriesAreAppliedOnce(t *testing.T) {
 	person := newPerson(t)
 	rent := read[recurringBody](t, person.call(
-		http.MethodPost, "/recurring", recurringEntry("Aluguel", 150000, 31), http.StatusCreated))
+		http.MethodPost, "/recurring", recurringEntry("Aluguel", 150000, 31), http.StatusCreated,
+	))
 	person.call(http.MethodPost, "/recurring", recurringEntry("Aluguel", 150000, 31), http.StatusConflict)
 	person.call(http.MethodPost, "/recurring", recurringEntry("Internet", 10000, 10), http.StatusCreated)
 	person.call(http.MethodPost, "/transactions", entry("Internet", "moradia", "saida", 10000, "2026-04-10"), http.StatusCreated)
@@ -66,7 +68,8 @@ func TestRecurringIgnoresEntriesThatOnlyLookAlike(t *testing.T) {
 func TestChangeAndDeleteRecurring(t *testing.T) {
 	person := newPerson(t)
 	created := read[recurringBody](t, person.call(
-		http.MethodPost, "/recurring", recurringEntry("Aluguel", 150000, 5), http.StatusCreated))
+		http.MethodPost, "/recurring", recurringEntry("Aluguel", 150000, 5), http.StatusCreated,
+	))
 	path := "/recurring/" + created.ID
 	person.apply("/recurring", "2026-04")
 
@@ -85,7 +88,8 @@ func TestRecurringCannotBecomeEqualToAnother(t *testing.T) {
 	person := newPerson(t)
 	person.call(http.MethodPost, "/recurring", recurringEntry("Aluguel", 150000, 5), http.StatusCreated)
 	other := read[recurringBody](t, person.call(
-		http.MethodPost, "/recurring", recurringEntry("Aluguel", 150000, 6), http.StatusCreated))
+		http.MethodPost, "/recurring", recurringEntry("Aluguel", 150000, 6), http.StatusCreated,
+	))
 	path := "/recurring/" + other.ID
 
 	person.call(http.MethodPut, path, recurringEntry("Aluguel", 150000, 5), http.StatusConflict)

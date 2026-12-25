@@ -240,7 +240,8 @@ func checkUnique(
 }
 
 func recurringArguments(input *ledger.RecurringInput, keys ...any) []any {
-	return append(keys,
+	return append(
+		keys,
 		input.Description,
 		input.Category.String(),
 		input.Direction.String(),

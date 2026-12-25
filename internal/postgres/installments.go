@@ -98,7 +98,8 @@ func (s *Store) CreatePlan(
 		batch := &pgx.Batch{}
 		for index := range installments {
 			batch.Queue(insertInstallment, entryArguments(
-				&installments[index], uuid.UUID(owner), planID, index+1, len(installments))...)
+				&installments[index], uuid.UUID(owner), planID, index+1, len(installments),
+			)...)
 		}
 		return tx.SendBatch(ctx, batch).Close()
 	})
@@ -155,13 +156,14 @@ func (s *Store) AnticipateInstallment(
 	ctx context.Context,
 	owner ledger.OwnerID,
 	planID uuid.UUID,
+	seenAhead int,
 	today calendar.Date,
 ) error {
 	err := s.changePlan(ctx, owner, planID, func(tx pgx.Tx, plan []ledger.Transaction) error {
 		if err := checkOpen(ctx, tx, owner, today.Month()); err != nil {
 			return err
 		}
-		next, err := ledger.Anticipate(plan, today)
+		next, err := ledger.Anticipate(plan, seenAhead, today)
 		if err != nil {
 			return err
 		}

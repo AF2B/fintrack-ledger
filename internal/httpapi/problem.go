@@ -35,6 +35,7 @@ var (
 	notFound        = problem{http.StatusNotFound, "not_found", "The resource does not exist"}
 	duplicate       = problem{http.StatusConflict, "duplicate", "The resource already exists"}
 	alreadySent     = problem{http.StatusConflict, "already_sent", "The same request was recorded with other values"}
+	planChanged     = problem{http.StatusConflict, "plan_changed", "The plan changed since it was read"}
 	nothingAhead    = problem{http.StatusConflict, "nothing_ahead", "The plan has no installment ahead"}
 	monthClosed     = problem{http.StatusConflict, "month_closed", "The month is closed"}
 	monthEmpty      = problem{http.StatusConflict, "month_empty", "The month has no entries"}
@@ -104,6 +105,8 @@ func classify(cause error) problem {
 		return duplicate
 	case errors.Is(cause, ledger.ErrAlreadySent):
 		return alreadySent
+	case errors.Is(cause, ledger.ErrPlanChanged):
+		return planChanged
 	case errors.Is(cause, ledger.ErrNothingAhead):
 		return nothingAhead
 	case errors.Is(cause, ledger.ErrMonthClosed):

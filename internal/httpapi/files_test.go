@@ -59,7 +59,8 @@ func TestImportIsAllOrNothing(t *testing.T) {
 	file := person.call(http.MethodGet, "/months/2026-04/export", nil, http.StatusOK)
 
 	body := read[struct{ Lines []struct{ File string } }](t, person.upload(
-		http.StatusUnprocessableEntity, map[string][]byte{"good.xlsx": file, "bad.xlsx": []byte("x")}))
+		http.StatusUnprocessableEntity, map[string][]byte{"good.xlsx": file, "bad.xlsx": []byte("x")},
+	))
 	require.Equal(t, "bad.xlsx", body.Lines[0].File)
 	require.Empty(t, person.history().Archives)
 

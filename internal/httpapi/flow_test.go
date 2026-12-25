@@ -192,7 +192,8 @@ func TestInvalidRequests(t *testing.T) {
 	person.call(http.MethodDelete, "/transactions/nope", nil, http.StatusNotFound)
 
 	body := read[struct{ Fields []string }](t, person.call(
-		http.MethodPost, "/transactions", entry(" ", "outro", "saida", 0, today), http.StatusUnprocessableEntity))
+		http.MethodPost, "/transactions", entry(" ", "outro", "saida", 0, today), http.StatusUnprocessableEntity,
+	))
 	require.Equal(t, []string{"description", "amount_cents"}, body.Fields)
 
 	person.owner = ""

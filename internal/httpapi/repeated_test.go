@@ -37,6 +37,26 @@ func TestRepeatedRequestCreatesOnce(t *testing.T) {
 	}
 }
 
+// A person anticipates one installment, gets no answer, and tries again.
+func TestRepeatedAnticipationMovesOneInstallment(t *testing.T) {
+	person := newPerson(t)
+	purchase := entry("Notebook", "outro", "saida", 30000, today)
+	purchase["installments"] = 3
+	key := uuid.NewString()
+	person.callOnce(http.MethodPost, "/installment-plans", key, purchase, http.StatusCreated)
+	path := "/installment-plans/" + key + "/anticipate"
+
+	person.call(http.MethodPost, path+"?remaining=2", nil, http.StatusNoContent)
+	refused := read[struct{ Code string }](t,
+		person.call(http.MethodPost, path+"?remaining=2", nil, http.StatusConflict))
+	require.Equal(t, "plan_changed", refused.Code)
+	require.Equal(t, 2, person.month("2026-04").Count)
+
+	person.call(http.MethodPost, path+"?remaining=x", nil, http.StatusBadRequest)
+	person.call(http.MethodPost, path, nil, http.StatusNoContent)
+	require.Equal(t, 3, person.month("2026-04").Count)
+}
+
 // The answer of a repeated request does not depend on what happened later.
 func TestRepeatedRequestAfterTheMonthIsClosed(t *testing.T) {
 	person := newPerson(t)
