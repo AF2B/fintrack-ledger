@@ -181,6 +181,13 @@ func TestACardHasStatements(t *testing.T) {
 	require.Equal(t, "2026-05-10", statements[2].ClosesOn)
 	require.Equal(t, "2026-05-17", statements[2].DueOn)
 
+	payment := object{"from": bank, "to": card, "amount_cents": 120, "date": today}
+	person.call(http.MethodPost, "/transfers", payment, http.StatusNoContent)
+	remaining := read[[]struct {
+		Cents int `json:"remaining_cents"`
+	}](t, person.call(http.MethodGet, path, nil, http.StatusOK))
+	require.Equal(t, 180, remaining[1].Cents)
+
 	require.JSONEq(t, "[]", string(person.call(http.MethodGet, "/accounts/"+bank+"/statements", nil, http.StatusOK)))
 	person.another().call(http.MethodGet, path, nil, http.StatusNotFound)
 	wrong := object{"name": "x", "initial_cents": 0, "card": object{"closing_day": 32, "due_day": 0}}
