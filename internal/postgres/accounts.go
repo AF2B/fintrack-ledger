@@ -57,8 +57,6 @@ SET removed = true
 WHERE owner_id = $1 AND id = $2 AND NOT removed
 RETURNING id`
 
-	selectCard = `SELECT closing_day, due_day FROM accounts WHERE owner_id = $1 AND id = $2`
-
 	selectAccountEntries = `
 SELECT ` + transactionColumns + `
 FROM transactions
@@ -184,23 +182,6 @@ func (s *Store) SetAccount(
 		return fmt.Errorf("set account: %w", err)
 	}
 	return nil
-}
-
-// Card returns the days of a credit card, or nil when the account is not one.
-// The error is [ledger.ErrNotFound] when the owner has no such account.
-func (s *Store) Card(
-	ctx context.Context,
-	owner ledger.OwnerID,
-	account uuid.UUID,
-) (*ledger.Card, error) {
-	var closingDay, dueDay *int
-	if err := s.pool.QueryRow(ctx, selectCard, uuid.UUID(owner), account).Scan(&closingDay, &dueDay); err != nil {
-		return nil, fmt.Errorf("read card: %w", notFound(err))
-	}
-	if closingDay == nil || dueDay == nil {
-		return nil, nil //nolint:nilnil // an account that is not a card is not a failure
-	}
-	return &ledger.Card{ClosingDay: *closingDay, DueDay: *dueDay}, nil
 }
 
 // AccountEntries returns the entries of an account, by day.

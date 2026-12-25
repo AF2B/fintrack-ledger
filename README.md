@@ -95,7 +95,7 @@ leaves doubt goes to Outro.
 | `GET /transactions/upcoming` | expenses of the next 7 days, recorded or not |
 | `POST /transactions/{id}/restore` | takes back an entry deleted in the last 10 minutes |
 | `/accounts`, `POST /transactions/account` | where the money is, with what each account has today; moves several entries to one |
-| `GET /accounts/{id}/statements` | statements of a credit card: two closed, the open one and the next three |
+| `GET /accounts/{id}/statements` | statements of a credit card: two closed, with what is left to pay, the open one and the next three |
 | `/transfers` | money that moves between two accounts: neither income nor expense |
 | `/categories` | built-in and custom categories |
 | `/installment-plans` | purchases in installments: settle, anticipate, remove |

@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"errors"
+	"slices"
 
 	"github.com/AF2B/fintrack-domain/calendar"
 	"github.com/AF2B/fintrack-domain/money"
@@ -31,14 +32,22 @@ type Statement struct {
 	// Amount is negative when the refunds are larger than the purchases.
 	Amount money.Cents `json:"amount_cents"`
 	Closed bool        `json:"closed"`
+	// Remaining is what a closed statement still needs, and zero for the others.
+	// What the card receives pays the oldest statement first.
+	Remaining money.Cents `json:"remaining_cents"`
 }
 
 // Statements lists the last closed statements, the open one and the next ones.
 //
 // Parameters:
 //   - today: day that tells which statement is open
+//   - balance: what the card has today, negative when it is owed
 //   - entries: every entry of the card within [Card.Window], in any order
-func (c *Card) Statements(today calendar.Date, entries []Transaction) []Statement {
+func (c *Card) Statements(
+	today calendar.Date,
+	balance money.Cents,
+	entries []Transaction,
+) []Statement {
 	first := c.closing(today).AddMonths(-pastStatements)
 	statements := make([]Statement, listedStatements)
 	for index := range statements {
@@ -50,15 +59,31 @@ func (c *Card) Statements(today calendar.Date, entries []Transaction) []Statemen
 			Closed:   closesOn.Compare(today) <= 0,
 		}
 	}
+	var open money.Cents // only what the balance of today already has
 	for index := range entries {
 		place := first.Until(c.closing(entries[index].Date))
 		if place < 0 || place >= len(statements) {
 			continue
 		}
+		amount := -entries[index].signedAmount()
 		statements[place].Count++
-		statements[place].Amount -= entries[index].signedAmount()
+		statements[place].Amount += amount
+		if place == pastStatements && entries[index].Date.Compare(today) <= 0 {
+			open += amount
+		}
 	}
+	shareDebt(-balance-open, statements[:pastStatements])
 	return statements
+}
+
+// shareDebt splits what is owed among the closed statements, from the newest to
+// the oldest: the oldest is the first one that a payment covers.
+func shareDebt(debt money.Cents, closed []Statement) {
+	for index := range slices.Backward(closed) {
+		amount := max(closed[index].Amount, 0)
+		closed[index].Remaining = min(max(debt, 0), amount)
+		debt -= closed[index].Amount
+	}
 }
 
 // Window returns the months that have every entry of [Card.Statements].

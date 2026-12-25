@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"net/http"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -22,7 +23,6 @@ type AccountStore interface {
 	UpdateAccount(ctx context.Context, owner ledger.OwnerID, id uuid.UUID, input ledger.AccountInput) error
 	RemoveAccount(ctx context.Context, owner ledger.OwnerID, id uuid.UUID) error
 	SetAccount(ctx context.Context, owner ledger.OwnerID, ids []uuid.UUID, account uuid.UUID) error
-	Card(ctx context.Context, owner ledger.OwnerID, account uuid.UUID) (*ledger.Card, error)
 	AccountEntries(ctx context.Context, owner ledger.OwnerID, account uuid.UUID, first, last calendar.Month) ([]ledger.Transaction, error)
 	LatestTransfers(ctx context.Context, owner ledger.OwnerID, limit int) ([]ledger.Transfer, error)
 	CreateTransfer(ctx context.Context, owner ledger.OwnerID, requestID *uuid.UUID, input *ledger.TransferInput) error
@@ -103,20 +103,26 @@ func (a *api) handleStatements(w http.ResponseWriter, r *http.Request, owner led
 	if err != nil {
 		return err
 	}
-	card, err := a.store.Card(r.Context(), owner, id)
+	today := a.today()
+	accounts, err := a.store.Accounts(r.Context(), owner, today)
 	if err != nil {
 		return err
 	}
-	if card == nil {
+	place := slices.IndexFunc(accounts, func(account ledger.AccountBalance) bool { return account.ID == id })
+	if place < 0 {
+		return ledger.ErrNotFound
+	}
+	account := accounts[place]
+	if account.Card == nil {
 		a.writeJSON(w, r, http.StatusOK, []ledger.Statement{})
 		return nil
 	}
-	first, last := card.Window(a.today())
+	first, last := account.Card.Window(today)
 	entries, err := a.store.AccountEntries(r.Context(), owner, id, first, last)
 	if err != nil {
 		return err
 	}
-	a.writeJSON(w, r, http.StatusOK, card.Statements(a.today(), entries))
+	a.writeJSON(w, r, http.StatusOK, account.Card.Statements(today, account.Balance, entries))
 	return nil
 }
 

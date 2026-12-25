@@ -25,18 +25,39 @@ func TestStatementsOfACard(t *testing.T) {
 		transaction(t, "too old", "outro", flow.Expense, 7, "2026-01-24"),
 	}
 
-	statements := card.Statements(date(t, "2026-04-25"), entries)
+	statements := card.Statements(date(t, "2026-04-25"), -130, entries)
 
 	require.Len(t, statements, 6)
 	require.Equal(t, ledger.Statement{
 		ClosesOn: date(t, "2026-03-25"), DueOn: date(t, "2026-04-05"), Closed: true,
 	}, statements[0])
 	require.Equal(t, ledger.Statement{
-		ClosesOn: date(t, "2026-04-25"), DueOn: date(t, "2026-05-05"), Count: 1, Amount: 100, Closed: true,
+		ClosesOn: date(t, "2026-04-25"), DueOn: date(t, "2026-05-05"), Count: 1, Amount: 100, Closed: true, Remaining: 100,
 	}, statements[1])
 	require.Equal(t, ledger.Statement{
 		ClosesOn: date(t, "2026-05-25"), DueOn: date(t, "2026-06-05"), Count: 2, Amount: -10,
 	}, statements[2])
+}
+
+// TestPaymentsCoverTheOldestStatementFirst goes through every payment there can
+// be, and what is left always adds up to what is owed.
+func TestPaymentsCoverTheOldestStatementFirst(t *testing.T) {
+	const older, newer, open, later = 30, 50, 20, 7
+	card := ledger.Card{ClosingDay: 10, DueDay: 17}
+	entries := []ledger.Transaction{
+		transaction(t, "older", "outro", flow.Expense, older, "2026-03-05"),
+		transaction(t, "newer", "outro", flow.Expense, newer, "2026-04-05"),
+		transaction(t, "open", "outro", flow.Expense, open, "2026-04-12"),
+		transaction(t, "after today", "outro", flow.Expense, later, "2026-04-20"),
+	}
+	for paid := money.Cents(0); paid <= older+newer+open; paid++ {
+		statements := card.Statements(date(t, "2026-04-15"), paid-older-newer-open, entries)
+
+		require.Equal(t, max(older-paid, 0), statements[0].Remaining, "paid %d", paid)
+		require.Equal(t, max(older+newer-paid, 0), statements[0].Remaining+statements[1].Remaining, "paid %d", paid)
+		require.EqualValues(t, open+later, statements[2].Amount)
+		require.Zero(t, statements[2].Remaining)
+	}
 }
 
 // TestEveryDayBelongsToOneStatement goes through every card there can be: a
@@ -56,7 +77,7 @@ func TestEveryDayBelongsToOneStatement(t *testing.T) {
 func checkPurchase(t *testing.T, card *ledger.Card, day calendar.Date) {
 	t.Helper()
 	purchase := ledger.Transaction{Direction: flow.Expense, Amount: 1, Date: day}
-	statements := card.Statements(day, []ledger.Transaction{purchase})
+	statements := card.Statements(day, -1, []ledger.Transaction{purchase})
 
 	var total money.Cents
 	for index := range statements {
