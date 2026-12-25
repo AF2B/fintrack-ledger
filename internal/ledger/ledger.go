@@ -21,6 +21,9 @@ const (
 	maxNoteLength        = 1000
 )
 
+// nul is the only character that the database cannot keep in a text.
+const nul = "\x00"
+
 // Errors a caller can compare.
 var (
 	ErrNotFound = errors.New("not found")
@@ -58,7 +61,7 @@ func (e *Entry) Normalized() (*Entry, error) {
 
 	err := errors.Join(
 		checkText("description", normalized.Description, maxDescriptionLength),
-		check(utf8.RuneCountInString(normalized.Note) <= maxNoteLength, "note"),
+		checkOptionalText("note", normalized.Note, maxNoteLength),
 		check(e.Category != category.ID{}, "category"),
 		check(e.Direction != 0, "direction"),
 		checkAmount("amount_cents", e.Amount),
@@ -100,7 +103,14 @@ func InvalidFields(cause error) []string {
 }
 
 func checkText(field, text string, limit int) error {
-	return check(text != "" && utf8.RuneCountInString(text) <= limit, field)
+	if text == "" {
+		return &FieldError{Field: field}
+	}
+	return checkOptionalText(field, text, limit)
+}
+
+func checkOptionalText(field, text string, limit int) error {
+	return check(!strings.Contains(text, nul) && utf8.RuneCountInString(text) <= limit, field)
 }
 
 func checkAmount(field string, amount money.Cents) error {

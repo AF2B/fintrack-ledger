@@ -189,3 +189,22 @@ func TestInvalidRequests(t *testing.T) {
 	person.owner = ""
 	person.call(http.MethodGet, "/months", nil, http.StatusUnauthorized)
 }
+
+// The database has no way to keep the NUL character.
+func TestNULCharacterIsAnInvalidValue(t *testing.T) {
+	person := newPerson(t)
+	noted := entry("x", "outro", "saida", 1, today)
+	noted["note"] = "a\x00b"
+
+	for path, body := range map[string]object{
+		"/transactions": entry("a\x00b", "outro", "saida", 1, today),
+		"/recurring":    recurringEntry("a\x00b", 1, 1),
+	} {
+		refused := read[struct{ Fields []string }](t,
+			person.call(http.MethodPost, path, body, http.StatusUnprocessableEntity))
+		require.Equal(t, []string{"description"}, refused.Fields)
+	}
+	person.call(http.MethodPost, "/transactions", noted, http.StatusUnprocessableEntity)
+	person.call(http.MethodPost, "/categories", object{"label": "a\x00b"}, http.StatusUnprocessableEntity)
+	person.call(http.MethodPost, "/categories", object{"label": "a", "icon": "\x00"}, http.StatusUnprocessableEntity)
+}

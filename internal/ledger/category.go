@@ -3,7 +3,6 @@ package ledger
 import (
 	"errors"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/AF2B/fintrack-domain/category"
 )
@@ -44,7 +43,7 @@ func (c CategoryInput) Normalized() (CategoryInput, error) {
 	}
 	err := errors.Join(
 		checkText("label", c.Label, maxCategoryLabel),
-		check(utf8.RuneCountInString(c.Icon) <= maxCategoryIcon, "icon"),
+		checkText("icon", c.Icon, maxCategoryIcon),
 	)
 	if err != nil {
 		return CategoryInput{}, err
