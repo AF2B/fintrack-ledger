@@ -82,6 +82,7 @@ func (a *api) routes() http.Handler {
 	mux.HandleFunc("GET /readyz", a.handleReadiness)
 	a.transactionRoutes(mux)
 	a.batchRoutes(mux)
+	a.selectionRoutes(mux)
 	a.categoryRoutes(mux)
 	a.planRoutes(mux)
 	a.recurringRoutes(mux)

@@ -58,24 +58,29 @@ SET description = $3, category = $4, direction = $5, amount_cents = $6, occurred
 WHERE owner_id = $1 AND id = $2
 `
 
-	selectPlace = `SELECT archive_id FROM transactions WHERE owner_id = $1 AND id = $2`
+	selectPlaces = `
+SELECT count(*), coalesce(bool_or(archive_id IS NOT NULL), false)
+FROM transactions
+WHERE owner_id = $1 AND id = ANY($2)`
+
+	setCategory = `UPDATE transactions SET category = $3 WHERE owner_id = $1 AND id = ANY($2)`
 
 	// movedColumns are all of an open entry: none may be lost on the way back.
 	movedColumns = `owner_id, id, request_id, recurring_id, recurring_month,
     plan_id, installment_number, installment_count,
     description, category, direction, amount_cents, occurred_on, note`
 
-	deleteTransaction = `
-WITH gone AS (DELETE FROM transactions WHERE owner_id = $1 AND id = $2 RETURNING *)
+	deleteEntries = `
+WITH gone AS (DELETE FROM transactions WHERE owner_id = $1 AND id = ANY($2) RETURNING *)
 INSERT INTO deleted_transactions (` + movedColumns + `)
 SELECT ` + movedColumns + ` FROM gone`
 
-	restoreTransaction = `
-WITH back AS (DELETE FROM deleted_transactions WHERE owner_id = $1 AND id = $2 RETURNING *)
+	restoreEntries = `
+WITH back AS (DELETE FROM deleted_transactions WHERE owner_id = $1 AND id = ANY($2) RETURNING *)
 INSERT INTO transactions (` + movedColumns + `)
 SELECT ` + movedColumns + ` FROM back`
 
-	selectDeletedDay = `SELECT occurred_on FROM deleted_transactions WHERE owner_id = $1 AND id = $2`
+	selectDeletedDays = `SELECT occurred_on FROM deleted_transactions WHERE owner_id = $1 AND id = ANY($2)`
 
 	forgetDeleted = `
 DELETE FROM deleted_transactions
@@ -232,62 +237,112 @@ func (s *Store) Update(
 	return nil
 }
 
-// Delete removes an entry, which [Store.RestoreTransaction] takes back while it is
-// recent. The error is [ledger.ErrNotFound] when the owner has
-// no such entry.
-func (s *Store) Delete(
+// SetCategory moves entries to a category: all of them, or none.
+//
+// Parameters:
+//   - ctx: bounds the write
+//   - owner: person the entries belong to
+//   - ids: entries to change, each one once
+//   - id: category that they go to
+//
+// The error is [ledger.ErrNotFound] when an entry does not exist, and
+// [ledger.ErrMonthClosed] when one is archived.
+func (s *Store) SetCategory(
 	ctx context.Context,
 	owner ledger.OwnerID,
-	id uuid.UUID,
+	ids []uuid.UUID,
+	id category.ID,
 ) error {
 	err := s.write(ctx, owner, func(tx pgx.Tx) error {
-		if err := checkEditable(ctx, tx, owner, id); err != nil {
+		if err := checkCategory(ctx, tx, owner, id); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, forgetDeleted, uuid.UUID(owner), restorePeriod.Seconds()); err != nil {
+		if err := checkEditable(ctx, tx, owner, ids...); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, deleteTransaction, uuid.UUID(owner), id)
+		_, err := tx.Exec(ctx, setCategory, uuid.UUID(owner), ids, id.String())
 		return err
 	})
 	if err != nil {
-		return fmt.Errorf("delete transaction: %w", err)
+		return fmt.Errorf("set category: %w", err)
 	}
 	return nil
 }
 
-// RestoreTransaction takes back an entry that was deleted a moment ago, with its
-// links to a plan or to a recurring entry.
+// Delete removes entries, all of them or none. [Store.RestoreTransactions] takes
+// them back while they are recent.
 //
 // Parameters:
 //   - ctx: bounds the write
-//   - owner: person the entry belongs to
-//   - id: entry to take back
+//   - owner: person the entries belong to
+//   - ids: entries to delete, each one once
 //
-// The error is [ledger.ErrNotFound] when it is not among the deleted ones,
-// [ledger.ErrMonthClosed] when its month was closed since then, and
-// [ledger.ErrDuplicate] when another entry took its place.
-func (s *Store) RestoreTransaction(
+// The error is [ledger.ErrNotFound] when an entry does not exist, and
+// [ledger.ErrMonthClosed] when one is archived.
+func (s *Store) Delete(
 	ctx context.Context,
 	owner ledger.OwnerID,
-	id uuid.UUID,
+	ids []uuid.UUID,
+) error {
+	err := s.write(ctx, owner, func(tx pgx.Tx) error {
+		if err := checkEditable(ctx, tx, owner, ids...); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, forgetDeleted, uuid.UUID(owner), restorePeriod.Seconds()); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, deleteEntries, uuid.UUID(owner), ids)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("delete transactions: %w", err)
+	}
+	return nil
+}
+
+// RestoreTransactions takes back entries that were deleted a moment ago, with
+// their links to a plan or to a recurring entry: all of them, or none.
+//
+// Parameters:
+//   - ctx: bounds the write
+//   - owner: person the entries belong to
+//   - ids: entries to take back, each one once
+//
+// The error is [ledger.ErrNotFound] when one is not among the deleted ones,
+// [ledger.ErrMonthClosed] when its month was closed since then, and
+// [ledger.ErrDuplicate] when another entry took its place.
+func (s *Store) RestoreTransactions(
+	ctx context.Context,
+	owner ledger.OwnerID,
+	ids []uuid.UUID,
 ) error {
 	err := s.write(ctx, owner, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, forgetDeleted, uuid.UUID(owner), restorePeriod.Seconds()); err != nil {
 			return err
 		}
-		var day time.Time
-		if err := tx.QueryRow(ctx, selectDeletedDay, uuid.UUID(owner), id).Scan(&day); err != nil {
-			return notFound(err)
-		}
-		if err := checkOpen(ctx, tx, owner, calendar.MonthOf(day)); err != nil {
+		rows, err := tx.Query(ctx, selectDeletedDays, uuid.UUID(owner), ids)
+		if err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, restoreTransaction, uuid.UUID(owner), id)
+		days, err := pgx.CollectRows(rows, pgx.RowTo[time.Time])
+		if err != nil {
+			return err
+		}
+		if len(days) != len(ids) {
+			return ledger.ErrNotFound
+		}
+		months := make([]calendar.Month, len(days))
+		for index, day := range days {
+			months[index] = calendar.MonthOf(day)
+		}
+		if err := checkOpen(ctx, tx, owner, months...); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, restoreEntries, uuid.UUID(owner), ids)
 		return duplicate(err)
 	})
 	if err != nil {
-		return fmt.Errorf("restore transaction: %w", err)
+		return fmt.Errorf("restore transactions: %w", err)
 	}
 	return nil
 }
@@ -353,19 +408,25 @@ func checkSame(recorded []ledger.Transaction, wanted []ledger.Entry) error {
 	return nil
 }
 
-// checkEditable refuses an entry that does not exist or is archived.
+// checkEditable refuses entries when one of them does not exist or is archived.
 func checkEditable(
 	ctx context.Context,
 	tx pgx.Tx,
 	owner ledger.OwnerID,
-	id uuid.UUID,
+	ids ...uuid.UUID,
 ) error {
-	var archiveID *uuid.UUID
-	if err := tx.QueryRow(ctx, selectPlace, uuid.UUID(owner), id).Scan(&archiveID); err != nil {
-		return notFound(err)
+	var (
+		found    int
+		archived bool
+	)
+	if err := tx.QueryRow(ctx, selectPlaces, uuid.UUID(owner), ids).Scan(&found, &archived); err != nil {
+		return err
 	}
-	if archiveID != nil {
+	switch {
+	case archived:
 		return ledger.ErrMonthClosed
+	case found != len(ids):
+		return ledger.ErrNotFound
 	}
 	return nil
 }
