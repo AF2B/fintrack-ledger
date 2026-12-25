@@ -3,6 +3,7 @@ package ledger_test
 import (
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/AF2B/fintrack-domain/calendar"
@@ -44,4 +45,17 @@ func TestUpcomingExpensesCrossTheMonth(t *testing.T) {
 	require.Equal(t, []string{
 		"2026-01-28 today", "2026-01-31 already recorded recorded", "2026-02-04 last of the window",
 	}, found)
+}
+
+func TestARecordedEntryCountsOnceWhateverItsAccount(t *testing.T) {
+	month := april(t)
+	rent := ledger.Recurring{
+		Description: "Aluguel", Category: category.Other, Direction: flow.Expense, Amount: 100, Day: 5, Account: uuid.New(),
+	}
+	recorded := ledger.Transaction{Entry: *rent.In(month)}
+	recorded.Account = uuid.Nil
+
+	forecast := ledger.NewForecast(0, month, []ledger.Transaction{recorded}, []ledger.Recurring{rent})
+
+	require.EqualValues(t, 100, forecast.Months[0].Summary.Expense)
 }
