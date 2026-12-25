@@ -96,7 +96,7 @@ leaves doubt goes to Outro.
 | `/categories` | built-in and custom categories |
 | `/installment-plans` | purchases in installments: settle, anticipate, remove |
 | `/recurring` | entries that repeat, applied once per month |
-| `/months/{month}/close`, `/reopen`, `/archives` | closed months, imported files and the comparison between months |
+| `/months/{month}/close`, `/reopen`, `/archives` | closed months, imported files and the comparison between months and years |
 | `/months/{month}/export`, `/archives/export` | Excel files with the entries |
 | `POST /archives` | imports spreadsheets and OFX statements into the history |
 | `POST /transactions/review` | reads the same spreadsheets and records nothing: tells what is repeated and what is in a closed month |

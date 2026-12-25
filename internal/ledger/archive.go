@@ -21,6 +21,8 @@ const (
 	originInvalid = "invalid"
 )
 
+const monthsOfYear = 12
+
 // Errors about months that are closed, or should be.
 var (
 	ErrMonthClosed   = errors.New("the month is closed")
@@ -110,6 +112,7 @@ type ArchivedTotal struct {
 type History struct {
 	Archives []ArchiveView   `json:"archives"`
 	Months   []MonthHistory  `json:"months"`
+	Years    []YearHistory   `json:"years"`
 	Summary  Summary         `json:"summary"`
 	Spending []CategoryTotal `json:"spending"`
 	Count    int             `json:"count"`
@@ -129,6 +132,17 @@ type MonthHistory struct {
 	Summary     Summary         `json:"summary"`
 	Spending    []CategoryTotal `json:"spending"`
 	Accumulated money.Cents     `json:"accumulated_cents"`
+}
+
+// YearHistory is one year of the comparison.
+type YearHistory struct {
+	Year int `json:"year"`
+	// MonthCount is how many months of the year are in the history: a year with
+	// fewer of them does not compare with a whole one by the totals.
+	MonthCount     int         `json:"month_count"`
+	Summary        Summary     `json:"summary"`
+	MonthlyIncome  money.Cents `json:"monthly_income_cents"`
+	MonthlyExpense money.Cents `json:"monthly_expense_cents"`
 }
 
 // ViewHistory derives the comparison of every archive.
@@ -170,7 +184,34 @@ func ViewHistory(archives []Archive, totals []ArchivedTotal) History {
 			Accumulated: accumulated,
 		})
 	}
+	history.Years = compareYears(history.Months)
 	return history
+}
+
+// compareYears adds up the months of each year.
+//
+// Parameters:
+//   - months: every month of the history, in order
+func compareYears(months []MonthHistory) []YearHistory {
+	years := make([]YearHistory, 0, len(months)/monthsOfYear+1)
+	for index := range months {
+		year := months[index].Month.Year()
+		if last := len(years) - 1; last < 0 || years[last].Year != year {
+			years = append(years, YearHistory{Year: year})
+		}
+		current := &years[len(years)-1]
+		current.MonthCount++
+		current.Summary.Income += months[index].Summary.Income
+		current.Summary.Expense += months[index].Summary.Expense
+	}
+	for index := range years {
+		year := &years[index]
+		year.Summary = newSummary(year.Summary.Income, year.Summary.Expense)
+		// Rounded down to the cent: an average never adds up to a total.
+		year.MonthlyIncome = year.Summary.Income / money.Cents(year.MonthCount)
+		year.MonthlyExpense = year.Summary.Expense / money.Cents(year.MonthCount)
+	}
+	return years
 }
 
 // tally accumulates totals.
