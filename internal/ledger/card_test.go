@@ -95,6 +95,9 @@ func checkPurchase(t *testing.T, card *ledger.Card, day calendar.Date) {
 	require.True(t, statements[1].Closed)
 
 	first, last := card.Window(day)
+	widestFirst, widestLast := ledger.CardsWindow(day)
+	require.LessOrEqual(t, widestFirst.Compare(first), 0)
+	require.GreaterOrEqual(t, widestLast.Compare(last), 0)
 	require.LessOrEqual(t, first.Compare(day.Month()), 0)
 	require.GreaterOrEqual(t, last.Compare(day.Month()), 0)
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/AF2B/fintrack-domain/calendar"
 	"github.com/AF2B/fintrack-domain/money"
 
@@ -50,9 +52,41 @@ func (a *api) handleUpcoming(w http.ResponseWriter, r *http.Request, owner ledge
 	if err != nil {
 		return err
 	}
+	accounts, err := a.store.Accounts(r.Context(), owner, today)
+	if err != nil {
+		return err
+	}
+	purchases, err := a.cardEntries(r.Context(), owner, accounts)
+	if err != nil {
+		return err
+	}
 	a.writeJSON(w, r, http.StatusOK, struct {
-		Days     int                    `json:"days"`
-		Expenses []ledger.ExpectedEntry `json:"expenses"`
-	}{ledger.UpcomingDays, ledger.Upcoming(today, transactions, recurring)})
+		Days       int                    `json:"days"`
+		Expenses   []ledger.ExpectedEntry `json:"expenses"`
+		Statements []ledger.StatementDue  `json:"statements"`
+	}{
+		ledger.UpcomingDays,
+		ledger.Upcoming(today, transactions, recurring, accounts),
+		ledger.UpcomingStatements(today, accounts, purchases),
+	})
 	return nil
+}
+
+// cardEntries reads what the statements of every credit card are made of.
+func (a *api) cardEntries(
+	ctx context.Context,
+	owner ledger.OwnerID,
+	accounts []ledger.AccountBalance,
+) ([]ledger.Transaction, error) {
+	var cards []uuid.UUID // nil on purpose: most people have none, and then nothing is read
+	for index := range accounts {
+		if accounts[index].Card != nil {
+			cards = append(cards, accounts[index].ID)
+		}
+	}
+	if len(cards) == 0 {
+		return nil, nil
+	}
+	first, last := ledger.CardsWindow(a.today())
+	return a.store.AccountEntries(ctx, owner, cards, first, last)
 }

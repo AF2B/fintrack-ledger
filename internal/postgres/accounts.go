@@ -60,7 +60,7 @@ RETURNING id`
 	selectAccountEntries = `
 SELECT ` + transactionColumns + `
 FROM transactions
-WHERE owner_id = $1 AND account_id = $2 AND occurred_on >= $3 AND occurred_on < $4
+WHERE owner_id = $1 AND account_id = ANY($2) AND occurred_on >= $3 AND occurred_on < $4
 ORDER BY occurred_on, id`
 
 	countAccounts = `SELECT count(*) FROM accounts WHERE owner_id = $1 AND id = ANY($2)`
@@ -184,23 +184,23 @@ func (s *Store) SetAccount(
 	return nil
 }
 
-// AccountEntries returns the entries of an account, by day.
+// AccountEntries returns the entries of some accounts, by day.
 //
 // Parameters:
 //   - ctx: bounds the read
-//   - owner: person the account belongs to
-//   - account: account of the entries
+//   - owner: person the accounts belong to
+//   - ids: accounts of the entries
 //   - first: first month
 //   - last: last month, included
 func (s *Store) AccountEntries(
 	ctx context.Context,
 	owner ledger.OwnerID,
-	account uuid.UUID,
+	ids []uuid.UUID,
 	first calendar.Month,
 	last calendar.Month,
 ) ([]ledger.Transaction, error) {
 	rows, err := s.pool.Query(ctx, selectAccountEntries,
-		uuid.UUID(owner), account, first.Day(1).Time(), last.AddMonths(1).Day(1).Time())
+		uuid.UUID(owner), ids, first.Day(1).Time(), last.AddMonths(1).Day(1).Time())
 	if err != nil {
 		return nil, fmt.Errorf("query entries of account: %w", err)
 	}

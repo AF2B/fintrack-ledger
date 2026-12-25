@@ -88,7 +88,18 @@ func shareDebt(debt money.Cents, closed []Statement) {
 
 // Window returns the months that have every entry of [Card.Statements].
 func (c *Card) Window(today calendar.Date) (first, last calendar.Month) {
-	open := c.closing(today)
+	return windowOf(c.closing(today))
+}
+
+// CardsWindow returns the months that have every entry of the statements of any
+// card: the open one closes in this month or in the next one.
+func CardsWindow(today calendar.Date) (first, last calendar.Month) {
+	first, _ = windowOf(today.Month())
+	_, last = windowOf(today.Month().AddMonths(1))
+	return first, last
+}
+
+func windowOf(open calendar.Month) (first, last calendar.Month) {
 	// The oldest statement starts in the month before the one it closes in.
 	return open.AddMonths(-pastStatements - 1), open.AddMonths(futureStatements)
 }

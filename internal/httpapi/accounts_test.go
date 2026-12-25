@@ -195,3 +195,33 @@ func TestACardHasStatements(t *testing.T) {
 	person.call(http.MethodPut, "/accounts/"+card, object{"name": "Conta", "initial_cents": 0}, http.StatusNoContent)
 	require.JSONEq(t, "[]", string(person.call(http.MethodGet, path, nil, http.StatusOK)))
 }
+
+func TestAPersonPaysTheStatementAndNotThePurchases(t *testing.T) {
+	type upcoming struct {
+		Expenses   []struct{ Description string }
+		Statements []struct {
+			Account   string
+			Name      string
+			DueOn     string `json:"due_on"`
+			Remaining int    `json:"remaining_cents"`
+		}
+	}
+	person := newPerson(t)
+	card, bank := person.createCard("Cartão", 10, 17), person.createAccount("Banco", 0)
+	person.createCard("Vence depois", 10, 28)
+	person.call(http.MethodPost, "/transactions", entryIn(card, "saida", 300, "2026-04-05"), http.StatusCreated)
+	person.call(http.MethodPost, "/transactions", entryIn(card, "saida", 50, "2026-04-16"), http.StatusCreated)
+	person.call(http.MethodPost, "/transactions", entryIn(bank, "saida", 7, "2026-04-16"), http.StatusCreated)
+
+	next := read[upcoming](t, person.call(http.MethodGet, "/transactions/upcoming", nil, http.StatusOK))
+	require.Len(t, next.Expenses, 1, "only the one of the bank")
+	require.Len(t, next.Statements, 1)
+	require.Equal(t, card, next.Statements[0].Account)
+	require.Equal(t, "Cartão", next.Statements[0].Name)
+	require.Equal(t, "2026-04-17", next.Statements[0].DueOn)
+	require.Equal(t, 300, next.Statements[0].Remaining)
+
+	person.call(http.MethodPost, "/transfers", transfer(bank, card, 300, today), http.StatusNoContent)
+	next = read[upcoming](t, person.call(http.MethodGet, "/transactions/upcoming", nil, http.StatusOK))
+	require.Empty(t, next.Statements, "already paid")
+}
