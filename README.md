@@ -94,6 +94,7 @@ leaves doubt goes to Outro.
 | `GET /months/forecast` | balance of the next 6 months, from what is recorded or repeats every month |
 | `GET /transactions/upcoming` | expenses of the next 7 days, recorded or not |
 | `POST /transactions/{id}/restore` | takes back an entry deleted in the last 10 minutes |
+| `/transactions/{id}/receipt` | the picture or the PDF that proves an entry, up to 2 MB each and 20 MB per person |
 | `/accounts`, `POST /transactions/account` | where the money is, with what each account has today; moves several entries to one |
 | `GET /accounts/{id}/statements` | statements of a credit card: two closed, with what is left to pay, the open one and the next three |
 | `/transfers` | money that moves between two accounts: neither income nor expense |
@@ -115,6 +116,9 @@ leaves doubt goes to Outro.
 - A closed month never changes until it is reopened.
 - An account is optional. Its balance is the initial amount, plus its entries and
   transfers until today.
+- A receipt is a JPEG, a PNG, a WebP or a PDF, told by its content and never by what
+  the client says. It follows its entry: a deleted one comes back with it, and one
+  gone for good takes it along. The limits keep the backup within one request.
 - An account with a closing and a due day is a credit card. A purchase on the closing
   day goes to the next statement. Paying a statement is a transfer to the card.
 - An import and a restore are all or nothing.

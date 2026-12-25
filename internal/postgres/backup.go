@@ -32,6 +32,7 @@ ORDER BY occurred_on, id`
 // deleteOwner removes everything an owner has, in an order the links accept.
 var deleteOwner = [...]string{
 	forgetAllDeleted,
+	`DELETE FROM receipts WHERE owner_id = $1`,
 	`DELETE FROM transactions WHERE owner_id = $1`,
 	`DELETE FROM archives WHERE owner_id = $1`,
 	`DELETE FROM recurring_entries WHERE owner_id = $1`,
@@ -49,6 +50,7 @@ var (
 		owner_id id archive_id recurring_id recurring_month plan_id installment_number installment_count
 		description category direction amount_cents occurred_on note account_id`)
 	accountRestore  = strings.Fields(`owner_id id removed name initial_cents closing_day due_day`)
+	receiptRestore  = strings.Fields(`owner_id transaction_id content`)
 	transferRestore = strings.Fields(`owner_id id from_account_id to_account_id amount_cents occurred_on note`)
 )
 
@@ -75,7 +77,10 @@ func (s *Store) Backup(ctx context.Context, owner ledger.OwnerID) (*ledger.Backu
 		if backup.Archives, err = collect(ctx, tx, selectArchives, owner, scanArchive); err != nil {
 			return err
 		}
-		backup.Transactions, err = backupTransactions(ctx, tx, owner)
+		if backup.Transactions, err = backupTransactions(ctx, tx, owner); err != nil {
+			return err
+		}
+		backup.Receipts, err = collect(ctx, tx, selectReceipts, owner, scanReceipt)
 		return err
 	})
 	if err != nil {
@@ -158,6 +163,13 @@ func restoreAll(
 	err = restore(ctx, tx, "recurring_entries", recurringRestore, backup.Recurring,
 		func(item *ledger.Recurring) []any {
 			return recurringArguments(&item.RecurringInput, id, item.ID, firstDay(item.LastMonth))
+		})
+	if err != nil {
+		return err
+	}
+	err = restore(ctx, tx, "receipts", receiptRestore, backup.Receipts,
+		func(item *ledger.Receipt) []any {
+			return []any{id, item.TransactionID, item.Content}
 		})
 	if err != nil {
 		return err

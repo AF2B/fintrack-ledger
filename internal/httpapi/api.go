@@ -36,6 +36,7 @@ type RequestObserver interface {
 // Store keeps everything the API serves.
 type Store interface {
 	TransactionStore
+	ReceiptStore
 	BatchStore
 	AccountStore
 	CategoryStore
@@ -82,6 +83,7 @@ func (a *api) routes() http.Handler {
 	mux.HandleFunc("GET /healthz", a.handleHealth)
 	mux.HandleFunc("GET /readyz", a.handleReadiness)
 	a.transactionRoutes(mux)
+	a.receiptRoutes(mux)
 	a.batchRoutes(mux)
 	a.selectionRoutes(mux)
 	a.categoryRoutes(mux)
