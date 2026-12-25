@@ -10,6 +10,7 @@ import (
 
 	"github.com/AF2B/fintrack-domain/category"
 	"github.com/AF2B/fintrack-domain/flow"
+	"github.com/AF2B/fintrack-domain/money"
 
 	"github.com/AF2B/fintrack-ledger/internal/ledger"
 	"github.com/AF2B/fintrack-ledger/internal/sheet"
@@ -199,4 +200,18 @@ func linesOf(entries []ledger.Entry) []line {
 		}
 	}
 	return lines
+}
+
+// Nothing in the file is negative, and still nobody spent the money.
+func TestStatementOfABankKeepsTheDirection(t *testing.T) {
+	content := "OFXHEADER:100\n<OFX><STMTTRN><DTPOSTED>20260410<TRNAMT>10.50<MEMO>PIX JOANA</STMTTRN></OFX>"
+
+	entries, err := sheet.Read([]byte(content), "banco.ofx", ledger.AllCategories(nil), noSuggestions)
+
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.Equal(t, flow.Income, entries[0].Direction)
+	require.Equal(t, money.Cents(1050), entries[0].Amount)
+	require.Equal(t, "2026-04-10", entries[0].Date.String())
+	require.Equal(t, "PIX JOANA", entries[0].Description)
 }

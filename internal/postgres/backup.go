@@ -31,6 +31,7 @@ ORDER BY occurred_on, id`
 
 // deleteOwner removes everything an owner has, in an order the links accept.
 var deleteOwner = [...]string{
+	forgetAllDeleted,
 	`DELETE FROM transactions WHERE owner_id = $1`,
 	`DELETE FROM archives WHERE owner_id = $1`,
 	`DELETE FROM recurring_entries WHERE owner_id = $1`,
