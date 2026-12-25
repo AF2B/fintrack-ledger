@@ -29,8 +29,9 @@ type TransactionStore interface {
 	Months(ctx context.Context, owner ledger.OwnerID) ([]calendar.Month, error)
 	Create(ctx context.Context, owner ledger.OwnerID, requestID *uuid.UUID, entry *ledger.Entry) (ledger.Transaction, error)
 	Update(ctx context.Context, owner ledger.OwnerID, id uuid.UUID, entry *ledger.Entry) error
-	Delete(ctx context.Context, owner ledger.OwnerID, id uuid.UUID) error
-	RestoreTransaction(ctx context.Context, owner ledger.OwnerID, id uuid.UUID) error
+	SetCategory(ctx context.Context, owner ledger.OwnerID, ids []uuid.UUID, id category.ID) error
+	Delete(ctx context.Context, owner ledger.OwnerID, ids []uuid.UUID) error
+	RestoreTransactions(ctx context.Context, owner ledger.OwnerID, ids []uuid.UUID) error
 	Clear(ctx context.Context, owner ledger.OwnerID) error
 }
 
@@ -114,7 +115,7 @@ func (a *api) handleDelete(w http.ResponseWriter, r *http.Request, owner ledger.
 	if err != nil {
 		return err
 	}
-	if err := a.store.Delete(r.Context(), owner, id); err != nil {
+	if err := a.store.Delete(r.Context(), owner, []uuid.UUID{id}); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -127,7 +128,7 @@ func (a *api) handleRestoreTransaction(w http.ResponseWriter, r *http.Request, o
 	if err != nil {
 		return err
 	}
-	if err := a.store.RestoreTransaction(r.Context(), owner, id); err != nil {
+	if err := a.store.RestoreTransactions(r.Context(), owner, []uuid.UUID{id}); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

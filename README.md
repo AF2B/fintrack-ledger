@@ -90,6 +90,7 @@ leaves doubt goes to Outro.
 | Path | What it does |
 |---|---|
 | `/months`, `/transactions` | the entries of a month, with totals, spending by category and daily balance |
+| `POST /transactions/category`, `/delete`, `/restore` | changes the category of several entries, deletes them or takes them back: all or none |
 | `GET /months/forecast` | balance of the next 6 months, from what is recorded or repeats every month |
 | `GET /transactions/upcoming` | expenses of the next 7 days, recorded or not |
 | `POST /transactions/{id}/restore` | takes back an entry deleted in the last 10 minutes |
