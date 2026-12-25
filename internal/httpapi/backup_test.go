@@ -16,6 +16,7 @@ func TestBackupBringsEverythingBack(t *testing.T) {
 	person.call(http.MethodPost, "/recurring", recurringEntry("Aluguel", 150000, 5), http.StatusCreated)
 	person.apply("/recurring", "2026-03")
 	bank, wallet := person.createAccount("Banco", 100), person.createAccount("Carteira", 0)
+	person.createCard("Cartão", 25, 5)
 	person.call(http.MethodPost, "/transactions", entryIn(bank, "saida", 7, "2026-04-02"), http.StatusCreated)
 	person.call(http.MethodPost, "/transfers", transfer(bank, wallet, 50, today), http.StatusNoContent)
 	person.call(http.MethodDelete, "/accounts/"+wallet, nil, http.StatusNoContent)
@@ -33,7 +34,7 @@ func TestBackupBringsEverythingBack(t *testing.T) {
 
 	other.call(http.MethodPut, "/backup", json.RawMessage(backup), http.StatusNoContent)
 	require.JSONEq(t, string(backup), string(other.call(http.MethodGet, "/backup", nil, http.StatusOK)))
-	require.Equal(t, map[string]int{"Banco": 43, "Carteira": 50}, other.balances())
+	require.Equal(t, map[string]int{"Banco": 43, "Carteira": 50, "Cartão": 0}, other.balances())
 	require.Equal(t, 1, other.apply("/recurring", "2026-04"))
 	require.JSONEq(t, string(person.call(http.MethodGet, "/archives", nil, http.StatusOK)),
 		string(other.call(http.MethodGet, "/archives", nil, http.StatusOK)))
