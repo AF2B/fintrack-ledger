@@ -73,7 +73,7 @@ type backupRules struct {
 
 func (r *backupRules) acceptsCategory(item *Category) bool {
 	_, isCustom := item.ID.CustomID()
-	_, err := CategoryInput{Label: item.Label, Icon: item.Icon}.Normalized()
+	_, err := CategoryInput{Label: item.Label, Icon: item.Icon}.checked()
 	if !isCustom || err != nil || r.categories[item.ID] {
 		return false
 	}

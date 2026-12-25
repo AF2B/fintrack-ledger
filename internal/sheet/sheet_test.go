@@ -25,7 +25,7 @@ func FuzzWrittenFileReadsBack(f *testing.F) {
 	f.Add("=1+1", "", int64(1), uint16(0), false)
 	f.Add("x", "", int64(money.MaxAmount), uint16(900), false)
 	f.Fuzz(func(t *testing.T, description, note string, cents int64, months uint16, income bool) {
-		pets := ledger.Category{ID: category.Custom(uuid.New()), Label: "Pets"}
+		pets := ledger.Category{ID: category.Custom(uuid.New()), Label: "Violão"}
 		first, err := calendar.ParseDate("2000-01-31")
 		require.NoError(t, err)
 		entry := &ledger.Entry{
@@ -43,7 +43,7 @@ func FuzzWrittenFileReadsBack(f *testing.F) {
 
 		var file bytes.Buffer
 		require.NoError(t, sheet.Write(&file, []ledger.Transaction{{Entry: *normalized}}, categories))
-		entries, err := sheet.Read(&file, fileName, categories)
+		entries, err := sheet.Read(file.Bytes(), fileName, categories)
 
 		require.NoError(t, err)
 		require.Equal(t, []ledger.Entry{*normalized}, entries)
@@ -70,7 +70,7 @@ func TestReadAcceptsFilesTypedByHand(t *testing.T) {
 		[]any{"10", "Entrada", "Outro", "Pix", "2026-04-16"},
 	)
 
-	entries, err := sheet.Read(file, fileName, ledger.AllCategories(nil))
+	entries, err := sheet.Read(file.Bytes(), fileName, ledger.AllCategories(nil))
 
 	require.NoError(t, err)
 	require.Len(t, entries, 2)
@@ -91,7 +91,7 @@ func TestReadFollowsTheDateSystemOfTheFile(t *testing.T) {
 		content, err := file.WriteToBuffer()
 		require.NoError(t, err)
 
-		entries, err := sheet.Read(content, fileName, ledger.AllCategories(nil))
+		entries, err := sheet.Read(content.Bytes(), fileName, ledger.AllCategories(nil))
 
 		require.NoError(t, err)
 		require.Equal(t, "2026-04-15", entries[0].Date.String())
@@ -103,15 +103,15 @@ func TestReadReportsEveryProblem(t *testing.T) {
 		t, "Lançamentos",
 		[]any{"Data", "Descrição", "Categoria", "Tipo", "Valor"},
 		[]any{"2026-04-01", "ok", "Outro", "Saída", 1},
-		[]any{"2026-02-30", "x", "Nada", "Saída", 1},
-		[]any{"2026-04-01", "", "Outro", "?", 1.005},
+		[]any{"2026-02-30", "x", "Outro", "Saída", 1},
+		[]any{"2026-04-01", "", "", "?", 1.005},
 	)
 
-	_, err := sheet.Read(file, fileName, ledger.AllCategories(nil))
+	_, err := sheet.Read(file.Bytes(), fileName, ledger.AllCategories(nil))
 
 	require.ErrorIs(t, err, ledger.ErrInvalid)
 	for _, problem := range []string{
-		"line 3: Categoria", "line 3: Data", "line 4: Descrição", "line 4: Tipo", "line 4: Valor",
+		"line 3: Data", "line 4: Descrição", "line 4: Tipo", "line 4: Valor",
 	} {
 		require.ErrorContains(t, err, problem)
 	}
@@ -127,7 +127,7 @@ func TestReadRefusesOtherFiles(t *testing.T) {
 	}
 	for name, file := range tests {
 		t.Run(name, func(t *testing.T) {
-			_, err := sheet.Read(file, fileName, ledger.AllCategories(nil))
+			_, err := sheet.Read(file.Bytes(), fileName, ledger.AllCategories(nil))
 			require.ErrorIs(t, err, ledger.ErrInvalid)
 		})
 	}

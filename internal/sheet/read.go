@@ -3,178 +3,189 @@ package sheet
 import (
 	"errors"
 	"fmt"
-	"io"
-	"math"
-	"strconv"
+	"slices"
 	"strings"
-	"time"
-
-	"github.com/xuri/excelize/v2"
+	"unicode/utf8"
 
 	"github.com/AF2B/fintrack-domain/calendar"
-	"github.com/AF2B/fintrack-domain/category"
 	"github.com/AF2B/fintrack-domain/flow"
 	"github.com/AF2B/fintrack-domain/money"
+	"github.com/AF2B/fintrack-domain/table"
 
 	"github.com/AF2B/fintrack-ledger/internal/ledger"
 )
 
+// What can be wrong with a whole file, as the person reads it.
 const (
-	// maxUnzippedBytes stops a small file that expands without limit.
-	maxUnzippedBytes = 64 << 20
-	maxLines         = 20_000
-	// defaultLineCapacity fits a month of entries.
-	defaultLineCapacity = 128
-
-	brazilianDate = "02/01/2006"
-	// centTolerance accepts the noise a float64 adds to a decimal amount.
-	centTolerance = 1e-3
+	problemUnreadable = "não é uma planilha que o FinTrack consiga abrir"
+	problemProtected  = "a planilha tem senha: salve uma cópia sem senha"
+	problemTooLong    = "a planilha é longa demais: divida em arquivos menores"
+	problemNoHeader   = "nenhuma aba tem uma coluna de data e uma de valor"
+	problemNoEntries  = "a planilha não tem lançamentos"
 )
 
-// fieldColumns tells the column of each field of an entry.
-var fieldColumns = map[string]string{
-	"description":  headerDescription,
-	"note":         headerNote,
-	"category":     headerCategory,
-	"direction":    headerDirection,
-	"amount_cents": headerAmount,
-	"date":         headerDate,
-}
+const (
+	totalWord = "total"
+	// namelessEntry describes the entry of a file that has no description at all.
+	namelessEntry = "Lançamento"
+	// unknownCategoryNote keeps the category that the owner does not have.
+	unknownCategoryNote = "Categoria no arquivo: "
+	noteSeparator       = " · "
+)
 
-// reader holds what the lines of one file share.
+// reader holds what the lines of one sheet share.
 type reader struct {
-	file string
-	// from1904 tells that the days are counted from 1904, not from 1900.
-	from1904   bool
-	columns    map[string]int
-	categories map[string]category.ID
+	*layout
+
+	source     string
+	categories *categoryFinder
 }
 
-// Read returns the entries of a file.
+// Read returns the entries of a spreadsheet of any format that [table.Read]
+// accepts, whoever made it: the columns are found by their names.
 //
 // Parameters:
-//   - input: content of the file
+//   - content: content of the file
 //   - name: name of the file, to report its problems
 //   - categories: every category of the owner, found by name
 //
-// The file is refused as a whole: the error joins one [LineError] per problem.
+// The file is refused as a whole: the error joins one [LineError] per problem. A
+// category that the owner does not have is not a problem: the entry goes to
+// the category of what fits nowhere else, and its note keeps the name.
 func Read(
-	input io.Reader,
+	content []byte,
 	name string,
 	categories []ledger.Category,
-) (entries []ledger.Entry, err error) {
-	file, err := excelize.OpenReader(input, excelize.Options{
-		RawCellValue:   true,
-		UnzipSizeLimit: maxUnzippedBytes,
-	})
+) ([]ledger.Entry, error) {
+	sheets, err := table.Read(content)
 	if err != nil {
-		return nil, &LineError{File: name, Column: entriesSheet}
+		return nil, &LineError{File: name, Column: fileProblem(err)}
 	}
-	defer func() { err = errors.Join(err, file.Close()) }()
-
-	rows, err := file.Rows(entriesSheet)
-	if err != nil {
-		return nil, &LineError{File: name, Column: entriesSheet}
+	layouts, names := chooseSheets(sheets)
+	if len(layouts) == 0 {
+		return nil, &LineError{File: name, Column: problemNoHeader}
 	}
-	defer func() { err = errors.Join(err, rows.Close()) }()
 
-	properties, err := file.GetWorkbookProps()
-	if err != nil {
-		return nil, fmt.Errorf("read workbook properties: %w", err)
+	finder := newCategoryFinder(categories)
+	size := 0
+	for _, found := range layouts {
+		size += len(found.rows)
 	}
-	lines := newReader(name, categories)
-	lines.from1904 = properties.Date1904 != nil && *properties.Date1904
-	return lines.readAll(rows)
-}
-
-func newReader(name string, categories []ledger.Category) *reader {
-	byLabel := make(map[string]category.ID, len(categories))
-	for _, known := range categories {
-		label := strings.ToLower(known.Label)
-		// A removed category gives way to a current one with the same name.
-		if _, taken := byLabel[label]; !taken || !known.Removed {
-			byLabel[label] = known.ID
+	entries := make([]ledger.Entry, 0, size)
+	problems := make([]error, 0, len(layouts))
+	for index, found := range layouts {
+		lines := reader{layout: found, source: name, categories: &finder}
+		if len(layouts) > 1 {
+			lines.source = fmt.Sprintf("%s (%s)", name, names[index])
 		}
+		read, err := lines.readAll()
+		entries = append(entries, read...)
+		problems = append(problems, err)
 	}
-	return &reader{file: name, categories: byLabel}
-}
-
-func (r *reader) readAll(rows *excelize.Rows) ([]ledger.Entry, error) {
-	entries := make([]ledger.Entry, 0, defaultLineCapacity)
-	var problems []error // nil on purpose: almost always empty
-
-	for line := firstLine; rows.Next(); line++ {
-		if line > maxLines {
-			return nil, &LineError{File: r.file, Line: line, Column: entriesSheet}
-		}
-		cells, err := rows.Columns()
-		if err != nil {
-			return nil, fmt.Errorf("read line %d: %w", line, err)
-		}
-		entry, err := r.readLine(cells, line)
-		switch {
-		case err != nil && line == firstLine:
-			return nil, err // without the columns, every line would look wrong
-		case err != nil:
-			problems = append(problems, err)
-		case entry != nil:
-			entries = append(entries, *entry)
-		}
-	}
-
-	if err := errors.Join(append(problems, rows.Error())...); err != nil {
+	if err := errors.Join(problems...); err != nil {
 		return nil, err
 	}
 	if len(entries) == 0 {
-		return nil, &LineError{File: r.file, Line: firstLine, Column: entriesSheet}
+		return nil, &LineError{File: name, Column: problemNoEntries}
 	}
 	return entries, nil
 }
 
-// readLine returns the entry of a line, or nil when the line has none.
-func (r *reader) readLine(cells []string, line int) (*ledger.Entry, error) {
+func fileProblem(err error) string {
 	switch {
-	case line == firstLine:
-		return nil, r.readHeader(cells)
-	case r.isBlank(cells):
-		return nil, nil //nolint:nilnil // a blank line is neither an entry nor a problem
+	case errors.Is(err, table.ErrProtected):
+		return problemProtected
+	case errors.Is(err, table.ErrTooLong):
+		return problemTooLong
 	default:
-		return r.readEntry(cells, line)
+		return problemUnreadable
 	}
 }
 
-func (r *reader) readHeader(cells []string) error {
-	r.columns = make(map[string]int, len(cells))
-	for index, cell := range cells {
-		r.columns[strings.TrimSpace(cell)] = index
-	}
-	var missing []error // nil on purpose: almost always empty
-	for _, header := range []string{headerDate, headerDescription, headerCategory, headerDirection, headerAmount} {
-		if _, exists := r.columns[header]; !exists {
-			missing = append(missing, &LineError{File: r.file, Line: firstLine, Column: header})
+// chooseSheets returns the sheets that have entries. A file of the FinTrack has
+// them in one sheet, and the others only repeat them in another way.
+func chooseSheets(sheets []table.Sheet) (layouts []*layout, names []string) {
+	layouts = make([]*layout, 0, len(sheets))
+	names = make([]string, 0, len(sheets))
+	for index := range sheets {
+		found, exists := findLayout(&sheets[index])
+		if !exists {
+			continue
 		}
+		if sheets[index].Name == entriesSheet {
+			return []*layout{found}, []string{entriesSheet}
+		}
+		layouts = append(layouts, found)
+		names = append(names, sheets[index].Name)
 	}
-	return errors.Join(missing...)
+	return layouts, names
 }
 
-// isBlank ignores the number of the line, which people leave behind.
-func (r *reader) isBlank(cells []string) bool {
-	return r.cell(cells, headerDate) == "" &&
-		r.cell(cells, headerDescription) == "" &&
-		r.cell(cells, headerAmount) == ""
+func (r *reader) readAll() ([]ledger.Entry, error) {
+	entries := make([]ledger.Entry, 0, len(r.rows))
+	var problems []error // nil on purpose: almost always empty
+	for index := range r.rows {
+		row := &r.rows[index]
+		if !r.isEntry(row) {
+			continue
+		}
+		entry, err := r.readEntry(row)
+		if err != nil {
+			problems = append(problems, err)
+			continue
+		}
+		entries = append(entries, *entry)
+	}
+	return entries, errors.Join(problems...)
+}
+
+// isEntry leaves out the lines that nobody would call an entry: sums, balances,
+// a header that repeats on each page and the notes of the bank at the end.
+func (r *reader) isEntry(row *table.Row) bool {
+	date := r.cell(row, dateColumn).Text
+	description := r.cell(row, descriptionColumn).Text
+	hasAmount := r.cell(row, amountColumn).Text != "" ||
+		r.cell(row, creditColumn).Text != "" || r.cell(row, debitColumn).Text != ""
+
+	switch {
+	case date == "" && description == "":
+		return false // a sum, or the number of a line that was left blank
+	case slices.Equal(row.Cells, r.header.Cells):
+		return false
+	case r.isTotal(row):
+		return false
+	case r.has(categoryColumn):
+		return true // typed by a person: anything that is missing is a mistake
+	default:
+		return hasAmount && !balanceWords[table.Fold(description)]
+	}
+}
+
+// isTotal recognizes the line that sums the others: it has no date.
+func (r *reader) isTotal(row *table.Row) bool {
+	if _, valid := r.dates.Parse(r.cell(row, dateColumn)); valid {
+		return false
+	}
+	return strings.HasPrefix(table.Fold(r.cell(row, dateColumn).Text), totalWord) ||
+		strings.HasPrefix(table.Fold(r.cell(row, descriptionColumn).Text), totalWord)
 }
 
 // readEntry leaves in zero what it cannot read: the rules of the entry then
 // report it together with everything else.
-func (r *reader) readEntry(cells []string, line int) (*ledger.Entry, error) {
-	direction, _ := flow.ParseLabel(r.cell(cells, headerDirection)) //nolint:errcheck // zero is reported below
+func (r *reader) readEntry(row *table.Row) (*ledger.Entry, error) {
+	date, valid := r.dates.Parse(r.cell(row, dateColumn))
+	if !valid {
+		date = calendar.Date{}
+	}
+	found, note := r.categoryOf(row)
+	direction, amount := r.moneyOf(row, found.Income)
 	entry := &ledger.Entry{
-		Description: r.cell(cells, headerDescription),
-		Category:    r.categories[strings.ToLower(r.cell(cells, headerCategory))],
+		Description: r.descriptionOf(row),
+		Category:    found.ID,
 		Direction:   direction,
-		Amount:      parseAmount(r.cell(cells, headerAmount)),
-		Date:        parseDate(r.cell(cells, headerDate), r.from1904),
-		Note:        r.cell(cells, headerNote),
+		Amount:      amount,
+		Date:        date,
+		Note:        note,
 	}
 	normalized, err := entry.Normalized()
 	if err == nil {
@@ -183,64 +194,129 @@ func (r *reader) readEntry(cells []string, line int) (*ledger.Entry, error) {
 	fields := ledger.InvalidFields(err)
 	problems := make([]error, len(fields))
 	for index, field := range fields {
-		problems[index] = &LineError{File: r.file, Line: line, Column: fieldColumns[field]}
+		problems[index] = &LineError{File: r.source, Line: row.Number, Column: r.columnOf(field)}
 	}
 	return nil, errors.Join(problems...)
 }
 
-// cell returns a trimmed cell. Trailing empty cells are absent from a line.
-func (r *reader) cell(cells []string, header string) string {
-	index, exists := r.columns[header]
-	if !exists || index >= len(cells) {
-		return ""
+// descriptionOf falls back to the category, and only complains when the file has
+// descriptions and this one is missing.
+func (r *reader) descriptionOf(row *table.Row) string {
+	description := r.cell(row, descriptionColumn).Text
+	if description == "" {
+		description = r.cell(row, categoryColumn).Text
 	}
-	return strings.TrimSpace(cells[index])
+	if description == "" && !r.has(descriptionColumn) {
+		return namelessEntry
+	}
+	return description
 }
 
-// parseAmount returns zero, which no entry accepts, for what is not a whole
-// number of cents.
-func parseAmount(text string) money.Cents {
-	reais, err := strconv.ParseFloat(text, 64)
-	if err != nil {
-		return 0
+// categoryOf returns the category of a line and its note. The note also keeps
+// the name of a category that the owner does not have, if it fits.
+func (r *reader) categoryOf(row *table.Row) (ledger.Category, string) {
+	name, note := r.cell(row, categoryColumn).Text, r.cell(row, noteColumn).Text
+	if name == "" {
+		return r.categories.other(), note
 	}
-	cents := math.Round(reais * centsPerReal)
-	if math.IsNaN(cents) || math.Abs(cents) > float64(money.MaxAmount) ||
-		math.Abs(reais*centsPerReal-cents) > centTolerance {
-		return 0
+	if found, exists := r.categories.find(name); exists {
+		return found, note
 	}
-	return money.Cents(cents)
+	kept := unknownCategoryNote + name
+	if note != "" {
+		kept = note + noteSeparator + kept
+	}
+	if utf8.RuneCountInString(kept) > ledger.MaxNoteLength {
+		kept = note
+	}
+	return r.categories.other(), kept
 }
 
-// parseDate accepts a date of Excel, "2026-04-15" and "15/04/2026". It returns
-// zero, which no entry accepts, for anything else.
+// moneyOf returns the direction and the amount of a line, or zero for what is
+// not clear.
 //
 // Parameters:
-//   - text: content of the cell
-//   - from1904: date system of the file, which only a date of Excel follows
-func parseDate(text string, from1904 bool) calendar.Date {
-	if date, err := calendar.ParseDate(text); err == nil {
-		return date
+//   - row: line of the entry
+//   - isIncome: whether its category is only for money that comes in
+func (r *reader) moneyOf(row *table.Row, isIncome bool) (flow.Direction, money.Cents) {
+	amount, _ := r.amounts.Parse(r.cell(row, amountColumn))
+	switch r.signs {
+	case byWord:
+		return worded(directionOf(r.cell(row, directionColumn)), amount)
+	case byColumn:
+		return r.divided(row)
+	case byMinus:
+		return signed(amount)
+	case byCard:
+		return signed(-amount)
+	case bySpending:
+		if isIncome {
+			return flow.Income, amount
+		}
+		return flow.Expense, amount
 	}
-	if instant, err := time.Parse(brazilianDate, text); err == nil {
-		return checkedDate(instant)
-	}
-	serial, err := strconv.ParseFloat(text, 64)
-	if err != nil {
-		return calendar.Date{}
-	}
-	instant, err := excelize.ExcelDateToTime(serial, from1904)
-	if err != nil {
-		return calendar.Date{}
-	}
-	return checkedDate(instant)
+	return 0, 0
 }
 
-// checkedDate applies the limits of [calendar.ParseDate].
-func checkedDate(instant time.Time) calendar.Date {
-	date, err := calendar.ParseDate(instant.Format(time.DateOnly))
-	if err != nil {
-		return calendar.Date{}
+// worded accepts the minus of an expense, which the word already tells. In what
+// comes in, it contradicts the word.
+func worded(direction flow.Direction, amount money.Cents) (flow.Direction, money.Cents) {
+	if direction == flow.Expense && amount < 0 {
+		return direction, -amount
 	}
-	return date
+	return direction, amount
+}
+
+func signed(amount money.Cents) (flow.Direction, money.Cents) {
+	if amount < 0 {
+		return flow.Expense, -amount
+	}
+	return flow.Income, amount
+}
+
+// divided reads the amount from the column that has one. The other may be empty
+// or zero, but a line with both is not one entry.
+func (r *reader) divided(row *table.Row) (flow.Direction, money.Cents) {
+	credit, _ := r.amounts.Parse(r.cell(row, creditColumn))
+	debit, _ := r.amounts.Parse(r.cell(row, debitColumn))
+	switch {
+	case credit != 0 && debit != 0:
+		return flow.Expense, 0
+	case credit != 0:
+		return flow.Income, credit
+	default:
+		return worded(flow.Expense, debit)
+	}
+}
+
+// columnOf names the column of a field as the file does.
+func (r *reader) columnOf(field string) string {
+	switch field {
+	case "date":
+		return r.nameOf(headerDate, dateColumn)
+	case "description":
+		return r.nameOf(headerDescription, descriptionColumn)
+	case "category":
+		return r.nameOf(headerCategory, categoryColumn)
+	case "direction":
+		return r.nameOf(headerDirection, directionColumn)
+	case "note":
+		return r.nameOf(headerNote, noteColumn)
+	default:
+		return r.nameOf(headerAmount, amountColumn, debitColumn, creditColumn)
+	}
+}
+
+// nameOf returns the name of the first of the columns that the file has.
+//
+// Parameters:
+//   - usual: name to use when the file has none of them
+//   - columns: columns that may hold the field
+func (r *reader) nameOf(usual string, columns ...column) string {
+	for _, candidate := range columns {
+		if r.has(candidate) {
+			return r.names[candidate]
+		}
+	}
+	return usual
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -112,7 +113,11 @@ func readFile(header *multipart.FileHeader, categories []ledger.Category) (entri
 		return nil, fmt.Errorf("open file: %w", err)
 	}
 	defer func() { err = errors.Join(err, content.Close()) }()
-	return sheet.Read(content, fileName(header), categories)
+	whole, err := io.ReadAll(content) // already limited, see limitBody
+	if err != nil {
+		return nil, fmt.Errorf("read file: %w", err)
+	}
+	return sheet.Read(whole, fileName(header), categories)
 }
 
 // fileName keeps the last part of the name, cut to a sane size.

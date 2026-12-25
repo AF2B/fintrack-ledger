@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/AF2B/fintrack-domain/category"
@@ -36,6 +37,21 @@ type CategoryInput struct {
 // The error joins one [FieldError] per invalid field, or is [ErrDuplicate] when
 // the label belongs to a built-in category.
 func (c CategoryInput) Normalized() (CategoryInput, error) {
+	c, err := c.checked()
+	if err != nil {
+		return CategoryInput{}, err
+	}
+	for _, builtin := range category.Builtins() {
+		if strings.EqualFold(builtin.Label, c.Label) {
+			return CategoryInput{}, ErrDuplicate
+		}
+	}
+	return c, nil
+}
+
+// checked is [CategoryInput.Normalized] without the last rule, which does not
+// hold for a category older than the built-in one of the same name.
+func (c CategoryInput) checked() (CategoryInput, error) {
 	c.Label = strings.TrimSpace(c.Label)
 	c.Icon = strings.TrimSpace(c.Icon)
 	if c.Icon == "" {
@@ -48,20 +64,20 @@ func (c CategoryInput) Normalized() (CategoryInput, error) {
 	if err != nil {
 		return CategoryInput{}, err
 	}
-	for _, builtin := range category.Builtins() {
-		if strings.EqualFold(builtin.Label, c.Label) {
-			return CategoryInput{}, ErrDuplicate
-		}
-	}
 	return c, nil
 }
 
-// AllCategories lists the built-in categories followed by the custom ones.
+// AllCategories lists the built-in categories followed by the custom ones. A
+// built-in one is out of use while the owner has a custom one with its name,
+// created before it existed: nobody sees the same name twice in a list.
 func AllCategories(custom []Category) []Category {
 	builtins := category.Builtins()
 	all := make([]Category, 0, len(builtins)+len(custom))
 	for _, builtin := range builtins {
-		all = append(all, Category{Info: builtin})
+		isReplaced := slices.ContainsFunc(custom, func(own Category) bool {
+			return !own.Removed && strings.EqualFold(own.Label, builtin.Label)
+		})
+		all = append(all, Category{Info: builtin, Removed: isReplaced})
 	}
 	return append(all, custom...)
 }

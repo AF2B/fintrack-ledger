@@ -16,10 +16,10 @@ import (
 	"github.com/AF2B/fintrack-domain/money"
 )
 
-const (
-	maxDescriptionLength = 200
-	maxNoteLength        = 1000
-)
+// MaxNoteLength is the longest note of an entry, in letters.
+const MaxNoteLength = 1000
+
+const maxDescriptionLength = 200
 
 // nul is the only character that the database cannot keep in a text.
 const nul = "\x00"
@@ -63,7 +63,7 @@ func (e *Entry) Normalized() (*Entry, error) {
 
 	err := errors.Join(
 		checkText("description", normalized.Description, maxDescriptionLength),
-		checkOptionalText("note", normalized.Note, maxNoteLength),
+		checkOptionalText("note", normalized.Note, MaxNoteLength),
 		check(e.Category != category.ID{}, "category"),
 		check(e.Direction != 0, "direction"),
 		checkAmount("amount_cents", e.Amount),
