@@ -30,6 +30,7 @@ type TransactionStore interface {
 	Create(ctx context.Context, owner ledger.OwnerID, requestID *uuid.UUID, entry *ledger.Entry) (ledger.Transaction, error)
 	Update(ctx context.Context, owner ledger.OwnerID, id uuid.UUID, entry *ledger.Entry) error
 	Delete(ctx context.Context, owner ledger.OwnerID, id uuid.UUID) error
+	RestoreTransaction(ctx context.Context, owner ledger.OwnerID, id uuid.UUID) error
 	Clear(ctx context.Context, owner ledger.OwnerID) error
 }
 
@@ -39,6 +40,7 @@ func (a *api) transactionRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /transactions", a.owned(a.handleCreate))
 	mux.HandleFunc("PUT /transactions/{id}", a.owned(a.handleUpdate))
 	mux.HandleFunc("DELETE /transactions/{id}", a.owned(a.handleDelete))
+	mux.HandleFunc("POST /transactions/{id}/restore", a.owned(a.handleRestoreTransaction))
 	mux.HandleFunc("DELETE /transactions", a.owned(a.handleClear))
 }
 
@@ -113,6 +115,19 @@ func (a *api) handleDelete(w http.ResponseWriter, r *http.Request, owner ledger.
 		return err
 	}
 	if err := a.store.Delete(r.Context(), owner, id); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// handleRestoreTransaction takes back an entry that was just deleted.
+func (a *api) handleRestoreTransaction(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	if err := a.store.RestoreTransaction(r.Context(), owner, id); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
