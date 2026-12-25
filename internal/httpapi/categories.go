@@ -25,11 +25,11 @@ func (a *api) categoryRoutes(mux *http.ServeMux) {
 }
 
 func (a *api) handleCategories(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
-	custom, err := a.store.Categories(r.Context(), owner)
+	categories, err := a.allCategories(r.Context(), owner)
 	if err != nil {
 		return err
 	}
-	a.writeJSON(w, r, http.StatusOK, ledger.AllCategories(custom))
+	a.writeJSON(w, r, http.StatusOK, categories)
 	return nil
 }
 

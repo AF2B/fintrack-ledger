@@ -1,0 +1,48 @@
+// Package sheet reads and writes the Excel files a person exchanges with the
+// ledger.
+package sheet
+
+import (
+	"fmt"
+
+	"github.com/AF2B/fintrack-ledger/internal/ledger"
+)
+
+const (
+	entriesSheet = "Lançamentos"
+	summarySheet = "Resumo"
+)
+
+// Headers of the entries, in the order they are written. Reading finds them by
+// name, in any order.
+const (
+	headerNumber      = "#"
+	headerDate        = "Data"
+	headerDescription = "Descrição"
+	headerCategory    = "Categoria"
+	headerDirection   = "Tipo"
+	headerAmount      = "Valor"
+	headerNote        = "Notas"
+)
+
+// centsPerReal converts to and from the unit shown in a cell.
+const centsPerReal = 100
+
+// firstLine is the number Excel gives to the first line.
+const firstLine = 1
+
+// LineError reports what a line of a file has wrong. It matches
+// [ledger.ErrInvalid] and never carries the value, which may be personal.
+type LineError struct {
+	File   string `json:"file"`
+	Line   int    `json:"line"`
+	Column string `json:"column"`
+}
+
+// Error tells the place of the problem.
+func (e *LineError) Error() string {
+	return fmt.Sprintf("%v: %s line %d: %s", ledger.ErrInvalid, e.File, e.Line, e.Column)
+}
+
+// Unwrap makes the error match [ledger.ErrInvalid].
+func (*LineError) Unwrap() error { return ledger.ErrInvalid }

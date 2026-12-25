@@ -73,6 +73,12 @@ type Archive struct {
 	RegisteredOn calendar.Date   `json:"registered_on"`
 }
 
+// ImportedFile is a file whose entries become history.
+type ImportedFile struct {
+	Name    string
+	Entries []Entry
+}
+
 // ClosingName is the name of the archive of a closed month. It is also the name
 // of the file a person exports, so the same month is never archived twice.
 func ClosingName(month calendar.Month) string {
