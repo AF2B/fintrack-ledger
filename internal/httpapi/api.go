@@ -32,6 +32,7 @@ type Store interface {
 	TransactionStore
 	CategoryStore
 	PlanStore
+	RecurringStore
 }
 
 // Dependencies holds what the API needs. Every field is required.
@@ -71,6 +72,7 @@ func (a *api) routes() http.Handler {
 	a.transactionRoutes(mux)
 	a.categoryRoutes(mux)
 	a.planRoutes(mux)
+	a.recurringRoutes(mux)
 	return mux
 }
 

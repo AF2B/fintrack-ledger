@@ -1,0 +1,63 @@
+package httpapi_test
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+type recurringBody struct {
+	ID        string
+	LastMonth string `json:"last_month"`
+}
+
+func recurringEntry(description string, amount, day int) object {
+	return object{
+		"description": description, "category": "moradia", "direction": "saida",
+		"amount_cents": amount, "day": day, "note": "",
+	}
+}
+
+func (p person) apply(path, month string) int {
+	p.t.Helper()
+	return read[struct{ Created int }](p.t, p.call(
+		http.MethodPost, path+"/apply?month="+month, nil, http.StatusOK)).Created
+}
+
+func TestRecurringEntriesAreAppliedOnce(t *testing.T) {
+	person := newPerson(t)
+	rent := read[recurringBody](t, person.call(
+		http.MethodPost, "/recurring", recurringEntry("Aluguel", 150000, 31), http.StatusCreated))
+	person.call(http.MethodPost, "/recurring", recurringEntry("Aluguel", 150000, 31), http.StatusConflict)
+	person.call(http.MethodPost, "/recurring", recurringEntry("Internet", 10000, 10), http.StatusCreated)
+	person.call(http.MethodPost, "/transactions", entry("Internet", "moradia", "saida", 10000, "2026-04-10"), http.StatusCreated)
+
+	require.Equal(t, 1, person.apply("/recurring/"+rent.ID, "2026-04"))
+	require.Zero(t, person.apply("/recurring", "2026-04"))
+	require.Equal(t, 2, person.month("2026-04").Count)
+	require.Equal(t, "2026-04-30", person.month("2026-04").Transactions[1].Date)
+	require.Equal(t, 2, person.apply("/recurring", "2026-05"))
+	require.Zero(t, person.another().apply("/recurring", "2026-04"))
+
+	listed := read[[]recurringBody](t, person.call(http.MethodGet, "/recurring", nil, http.StatusOK))
+	require.Equal(t, "2026-05", listed[1].LastMonth)
+}
+
+func TestChangeAndDeleteRecurring(t *testing.T) {
+	person := newPerson(t)
+	created := read[recurringBody](t, person.call(
+		http.MethodPost, "/recurring", recurringEntry("Aluguel", 150000, 5), http.StatusCreated))
+	path := "/recurring/" + created.ID
+	person.apply("/recurring", "2026-04")
+
+	person.call(http.MethodPut, path, recurringEntry("Aluguel", 160000, 5), http.StatusNoContent)
+	person.call(http.MethodPut, path, recurringEntry("Aluguel", 160000, 0), http.StatusUnprocessableEntity)
+	require.Zero(t, person.apply("/recurring", "2026-04"))
+	require.Equal(t, 150000, person.month("2026-04").Transactions[0].Amount)
+
+	person.another().call(http.MethodDelete, path, nil, http.StatusNotFound)
+	person.call(http.MethodDelete, path, nil, http.StatusNoContent)
+	person.call(http.MethodPost, path+"/apply?month=2026-04", nil, http.StatusNotFound)
+	require.Equal(t, 1, person.month("2026-04").Count)
+}
