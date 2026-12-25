@@ -29,6 +29,12 @@ func TestInstallmentsRefuse(t *testing.T) {
 	}
 	_, err := planEntry(t, 2, "2026-01-01").Installments(3)
 	require.ErrorContains(t, err, "amount_cents")
+
+	// A backup could not read a later date back.
+	_, err = planEntry(t, 100, "2200-11-30").Installments(2)
+	require.NoError(t, err)
+	_, err = planEntry(t, 100, "2200-11-30").Installments(3)
+	require.ErrorContains(t, err, "date")
 }
 
 func TestOpenPlans(t *testing.T) {

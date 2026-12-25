@@ -64,7 +64,8 @@ type Plans struct {
 // Parameters:
 //   - count: number of installments, from [MinInstallments] to [MaxInstallments]
 //
-// The error is a [FieldError] when the count or the amount does not allow it.
+// The error is a [FieldError] when the count or the amount does not allow it, or
+// when the last installment is past the years that the calendar accepts.
 func (e *Entry) Installments(count int) ([]Entry, error) {
 	if count < MinInstallments || count > MaxInstallments {
 		return nil, &FieldError{Field: "installments"}
@@ -72,6 +73,9 @@ func (e *Entry) Installments(count int) ([]Entry, error) {
 	amounts, err := e.Amount.Split(count)
 	if err != nil {
 		return nil, &FieldError{Field: "amount_cents"}
+	}
+	if e.Date.AddMonths(count-1).Month().Year() > calendar.MaxYear {
+		return nil, &FieldError{Field: "date"}
 	}
 	entries := make([]Entry, count)
 	for index, amount := range amounts {
