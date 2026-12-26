@@ -33,6 +33,7 @@ ORDER BY occurred_on, id`
 var deleteOwner = [...]string{
 	forgetAllDeleted,
 	`DELETE FROM receipts WHERE owner_id = $1`,
+	`DELETE FROM coupons WHERE owner_id = $1`,
 	`DELETE FROM transactions WHERE owner_id = $1`,
 	`DELETE FROM archives WHERE owner_id = $1`,
 	`DELETE FROM recurring_entries WHERE owner_id = $1`,
@@ -51,8 +52,11 @@ var (
 	transactionRestore = strings.Fields(`
 		owner_id id archive_id recurring_id recurring_month plan_id installment_number installment_count
 		description category direction amount_cents occurred_on note account_id`)
-	accountRestore  = strings.Fields(`owner_id id removed name initial_cents closing_day due_day`)
-	receiptRestore  = strings.Fields(`owner_id transaction_id content`)
+	accountRestore = strings.Fields(`owner_id id removed name initial_cents closing_day due_day`)
+	receiptRestore = strings.Fields(`owner_id transaction_id content`)
+	couponRestore  = strings.Fields(`owner_id transaction_id access_key store bought_on total_cents`)
+	itemRestore    = strings.Fields(`
+		owner_id transaction_id position description code quantity_e4 unit unit_price_cents total_cents`)
 	transferRestore = strings.Fields(`owner_id id from_account_id to_account_id amount_cents occurred_on note`)
 )
 
@@ -82,7 +86,10 @@ func (s *Store) Backup(ctx context.Context, owner ledger.OwnerID) (*ledger.Backu
 		if backup.Transactions, err = backupTransactions(ctx, tx, owner); err != nil {
 			return err
 		}
-		backup.Receipts, err = collect(ctx, tx, selectReceipts, owner, scanReceipt)
+		if backup.Receipts, err = collect(ctx, tx, selectReceipts, owner, scanReceipt); err != nil {
+			return err
+		}
+		backup.Coupons, err = backupCoupons(ctx, tx, owner)
 		return err
 	})
 	if err != nil {
@@ -177,6 +184,9 @@ func restoreAll(
 	if err != nil {
 		return err
 	}
+	if err := insertCoupons(ctx, tx, owner, backup.Coupons); err != nil {
+		return err
+	}
 	err = restore(ctx, tx, "transactions", transactionRestore, backup.Transactions,
 		func(item *ledger.BackupTransaction) []any {
 			keys := []any{id, item.ID, item.ArchiveID, item.RecurringID, firstDay(item.RecurringMonth), nil, nil, nil}
@@ -209,6 +219,18 @@ func restore[T any](
 		return fmt.Errorf("restore %s: %w", table, err)
 	}
 	return nil
+}
+
+func backupCoupons(
+	ctx context.Context,
+	tx pgx.Tx,
+	owner ledger.OwnerID,
+) ([]ledger.EntryCoupon, error) {
+	rows, err := tx.Query(ctx, selectAllCoupons, uuid.UUID(owner))
+	if err != nil {
+		return nil, err
+	}
+	return collectCoupons(rows)
 }
 
 func backupTransactions(

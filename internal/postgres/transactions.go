@@ -19,11 +19,12 @@ import (
 )
 
 const (
-	// transactionColumns needs the owner in $1. Looking for the receipts of that
-	// owner alone matters: with EXISTS, PostgreSQL reads those of every person.
+	// transactionColumns needs the owner in $1. Looking for the receipts and
+	// the coupons of that owner alone matters: with EXISTS, PostgreSQL reads those of every person.
 	transactionColumns = `id, description, category, direction, amount_cents, occurred_on, note, account_id,
     plan_id, installment_number, installment_count, archive_id IS NOT NULL,
-    id IN (SELECT transaction_id FROM receipts WHERE owner_id = $1)`
+    id IN (SELECT transaction_id FROM receipts WHERE owner_id = $1),
+    id IN (SELECT transaction_id FROM coupons WHERE owner_id = $1)`
 
 	selectMonths = `
 SELECT ` + transactionColumns + `
@@ -591,7 +592,7 @@ func scanTransaction(row pgx.CollectableRow) (ledger.Transaction, error) {
 	err := row.Scan(
 		(*[16]byte)(&stored.ID), &stored.Description, &read.categoryCode, &read.directionCode,
 		(*int64)(&stored.Amount), &read.occurredOn, &stored.Note, &read.accountID, &read.planID, &read.number, &read.count,
-		&stored.Archived, &stored.HasReceipt,
+		&stored.Archived, &stored.HasReceipt, &stored.HasCoupon,
 	)
 	if err != nil {
 		return ledger.Transaction{}, err

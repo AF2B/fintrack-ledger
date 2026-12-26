@@ -28,7 +28,7 @@ func NewStore(pool *pgxpool.Pool) *Store {
 }
 
 // write runs an action in a transaction that is alone for its owner. Whatever
-// removed an entry for good, its receipt goes along.
+// removed an entry for good, its receipt and its coupon go along.
 func (s *Store) write(
 	ctx context.Context,
 	owner ledger.OwnerID,
@@ -49,6 +49,9 @@ func (s *Store) write(
 		}
 		if _, err := tx.Exec(ctx, dropLooseReceipts, uuid.UUID(owner)); err != nil {
 			return fmt.Errorf("drop loose receipts: %w", err)
+		}
+		if _, err := tx.Exec(ctx, dropLooseCoupons, uuid.UUID(owner)); err != nil {
+			return fmt.Errorf("drop loose coupons: %w", err)
 		}
 		return nil
 	})

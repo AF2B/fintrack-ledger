@@ -102,6 +102,16 @@ func TestRefusedReceipts(t *testing.T) {
 		"a full owner still has a backup that works")
 }
 
+func TestBackupLeavesOutTheReceiptOfADeletedEntry(t *testing.T) {
+	person := newPerson(t)
+	id := person.purchase()
+	person.attach(id, []byte(picture), http.StatusNoContent)
+	person.call(http.MethodDelete, "/transactions/"+id, nil, http.StatusNoContent)
+
+	backup := person.call(http.MethodGet, "/backup", nil, http.StatusOK)
+	person.another().call(http.MethodPut, "/backup", json.RawMessage(backup), http.StatusNoContent)
+}
+
 func TestBackupRefusesLooseReceipts(t *testing.T) {
 	person := newPerson(t)
 	id := person.purchase()
