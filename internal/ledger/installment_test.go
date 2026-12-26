@@ -126,6 +126,19 @@ func TestSettle(t *testing.T) {
 	require.ErrorIs(t, err, ledger.ErrNothingAhead)
 }
 
+// A backup could not read a larger amount back.
+func TestSettleRefusesMoreThanAnEntryCanHave(t *testing.T) {
+	members := plan(t, 300, "2026-02-10", 3)
+	members[1].Amount = money.MaxAmount - members[2].Amount
+
+	settlement, err := ledger.Settle(members[1:], date(t, "2026-02-20"))
+	require.NoError(t, err)
+	require.Equal(t, money.MaxAmount, settlement.Paid.Amount)
+
+	_, err = ledger.Settle(members, date(t, "2026-02-20"))
+	require.Equal(t, []string{"amount_cents"}, ledger.InvalidFields(err))
+}
+
 func TestAnticipate(t *testing.T) {
 	members := plan(t, 30000, "2026-02-10", 3)
 
