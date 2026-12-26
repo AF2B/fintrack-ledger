@@ -158,7 +158,7 @@ func (r *reader) isEntry(row *table.Row) bool {
 	case r.has(categoryColumn) && r.signs != byCard:
 		return true // typed by a person: anything that is missing is a mistake
 	default:
-		return r.movesMoney(row) && !balanceWords[table.Fold(description)]
+		return r.movesMoney(row) && !r.isBalance(row)
 	}
 }
 
