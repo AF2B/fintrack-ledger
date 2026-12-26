@@ -52,6 +52,7 @@ func TestCouponFollowsItsEntry(t *testing.T) {
 	other := person.purchase()
 	person.call(http.MethodPut, couponOf(other), content, http.StatusConflict)
 	person.call(http.MethodDelete, "/transactions/"+id, nil, http.StatusNoContent)
+	person.call(http.MethodGet, couponOf(id), nil, http.StatusNotFound)
 	person.call(http.MethodPost, "/transactions/"+id+"/restore", nil, http.StatusNoContent)
 	person.call(http.MethodGet, couponOf(id), nil, http.StatusOK)
 
