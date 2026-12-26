@@ -43,6 +43,11 @@ SELECT EXISTS (
 
 	selectTransferDay = `SELECT occurred_on FROM transfers WHERE owner_id = $1 AND id = $2`
 
+	updateTransfer = `
+UPDATE transfers
+SET from_account_id = $3, to_account_id = $4, amount_cents = $5, occurred_on = $6, note = $7
+WHERE owner_id = $1 AND id = $2`
+
 	deleteTransfer = `DELETE FROM transfers WHERE owner_id = $1 AND id = $2`
 )
 
@@ -111,6 +116,41 @@ func (s *Store) CreateTransfer(
 	return nil
 }
 
+// UpdateTransfer replaces the content of a transfer.
+//
+// Parameters:
+//   - ctx: bounds the write
+//   - owner: person the transfer belongs to
+//   - id: transfer to change
+//   - input: new content, already normalized
+//
+// The error is [ledger.ErrNotFound] when the owner has no such transfer, and
+// [ledger.ErrMonthClosed] when the month it leaves or the one it goes to is closed.
+func (s *Store) UpdateTransfer(
+	ctx context.Context,
+	owner ledger.OwnerID,
+	id uuid.UUID,
+	input *ledger.TransferInput,
+) error {
+	err := s.write(ctx, owner, func(tx pgx.Tx) error {
+		if err := checkMovable(ctx, tx, owner, id); err != nil {
+			return err
+		}
+		if err := checkAccounts(ctx, tx, owner, input.From, input.To); err != nil {
+			return err
+		}
+		if err := checkOpen(ctx, tx, owner, input.Date.Month()); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, updateTransfer, transferArguments(input, uuid.UUID(owner), id)...)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("update transfer: %w", err)
+	}
+	return nil
+}
+
 // DeleteTransfer removes a transfer. The error is [ledger.ErrNotFound] when the
 // owner has no such transfer, and [ledger.ErrMonthClosed] when its month is closed.
 func (s *Store) DeleteTransfer(
@@ -119,11 +159,7 @@ func (s *Store) DeleteTransfer(
 	id uuid.UUID,
 ) error {
 	err := s.write(ctx, owner, func(tx pgx.Tx) error {
-		var day time.Time
-		if err := tx.QueryRow(ctx, selectTransferDay, uuid.UUID(owner), id).Scan(&day); err != nil {
-			return notFound(err)
-		}
-		if err := checkOpen(ctx, tx, owner, calendar.MonthOf(day)); err != nil {
+		if err := checkMovable(ctx, tx, owner, id); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, deleteTransfer, uuid.UUID(owner), id)
@@ -133,6 +169,20 @@ func (s *Store) DeleteTransfer(
 		return fmt.Errorf("delete transfer: %w", err)
 	}
 	return nil
+}
+
+// checkMovable refuses a transfer that does not exist or is in a closed month.
+func checkMovable(
+	ctx context.Context,
+	tx pgx.Tx,
+	owner ledger.OwnerID,
+	id uuid.UUID,
+) error {
+	var day time.Time
+	if err := tx.QueryRow(ctx, selectTransferDay, uuid.UUID(owner), id).Scan(&day); err != nil {
+		return notFound(err)
+	}
+	return checkOpen(ctx, tx, owner, calendar.MonthOf(day))
 }
 
 // transferArguments appends the columns of a transfer to the keys of a statement.

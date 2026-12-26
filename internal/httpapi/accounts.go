@@ -30,6 +30,7 @@ type AccountStore interface {
 	AccountEntries(ctx context.Context, owner ledger.OwnerID, ids []uuid.UUID, first, last calendar.Month) ([]ledger.Transaction, error)
 	LatestTransfers(ctx context.Context, owner ledger.OwnerID, limit int) ([]ledger.Transfer, error)
 	CreateTransfer(ctx context.Context, owner ledger.OwnerID, requestID *uuid.UUID, input *ledger.TransferInput) error
+	UpdateTransfer(ctx context.Context, owner ledger.OwnerID, id uuid.UUID, input *ledger.TransferInput) error
 	DeleteTransfer(ctx context.Context, owner ledger.OwnerID, id uuid.UUID) error
 }
 
@@ -43,6 +44,7 @@ func (a *api) accountRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /transactions/account", a.owned(a.handleSetAccount))
 	mux.HandleFunc("GET /transfers", a.owned(a.handleTransfers))
 	mux.HandleFunc("POST /transfers", a.owned(a.handleCreateTransfer))
+	mux.HandleFunc("PUT /transfers/{id}", a.owned(a.handleUpdateTransfer))
 	mux.HandleFunc("DELETE /transfers/{id}", a.owned(a.handleDeleteTransfer))
 }
 
@@ -213,6 +215,26 @@ func (a *api) handleCreateTransfer(w http.ResponseWriter, r *http.Request, owner
 		return err
 	}
 	if err := a.store.CreateTransfer(r.Context(), owner, key, input); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (a *api) handleUpdateTransfer(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	body, err := decode[ledger.TransferInput](r)
+	if err != nil {
+		return err
+	}
+	input, err := body.Normalized()
+	if err != nil {
+		return err
+	}
+	if err := a.store.UpdateTransfer(r.Context(), owner, id, input); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

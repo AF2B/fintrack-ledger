@@ -337,3 +337,27 @@ func TestADebtFromBeforeTheCardWasRegisteredIsNotOverdue(t *testing.T) {
 	next := read[upcoming](t, person.call(http.MethodGet, "/transactions/upcoming", nil, http.StatusOK))
 	require.Equal(t, []owed{{Remaining: 300}}, next.Statements, "a purchase has a due day")
 }
+
+func TestATransferIsCorrected(t *testing.T) {
+	person := newPerson(t)
+	bank, wallet := person.createAccount("Banco", 1000), person.createAccount("Carteira", 0)
+	savings := person.createAccount("Poupança", 0)
+	person.call(http.MethodPost, "/transfers", transfer(bank, wallet, 300, today), http.StatusNoContent)
+	path := "/transfers/" + read[[]struct{ ID string }](t, person.call(http.MethodGet, "/transfers", nil, http.StatusOK))[0].ID
+
+	person.call(http.MethodPut, path, transfer(bank, savings, 200, today), http.StatusNoContent)
+	require.Equal(t, map[string]int{"Banco": 800, "Carteira": 0, "Poupança": 200}, person.balances())
+
+	person.call(http.MethodPut, path, transfer(bank, bank, 200, today), http.StatusUnprocessableEntity)
+	person.call(http.MethodPut, path, transfer(bank, uuid.NewString(), 200, today), http.StatusUnprocessableEntity)
+	person.call(http.MethodPut, "/transfers/"+uuid.NewString(), transfer(bank, savings, 1, today), http.StatusNotFound)
+	person.another().call(http.MethodPut, path, transfer(bank, savings, 1, today), http.StatusNotFound)
+
+	person.call(http.MethodPost, "/transactions", entry("x", "outro", "saida", 1, "2026-03-10"), http.StatusCreated)
+	person.call(http.MethodPost, "/months/2026-03/close", nil, http.StatusNoContent)
+	person.call(http.MethodPut, path, transfer(bank, savings, 200, "2026-03-10"), http.StatusConflict)
+	person.call(http.MethodPost, "/transactions", entry("x", "outro", "saida", 1, today), http.StatusCreated)
+	person.call(http.MethodPost, "/months/2026-04/close", nil, http.StatusNoContent)
+	person.call(http.MethodPut, path, transfer(bank, savings, 200, "2026-05-10"), http.StatusConflict)
+	require.Equal(t, 200, person.balances()["Poupança"])
+}
