@@ -194,9 +194,10 @@ func (r *reader) readEntry(row *table.Row) (*ledger.Entry, error) {
 		date = calendar.Date{}
 	}
 	found, note := r.categoryOf(row)
+	description, note := fitted(r.descriptionOf(row), note)
 	direction, amount := r.moneyOf(row, found.Income)
 	entry := &ledger.Entry{
-		Description: r.descriptionOf(row),
+		Description: description,
 		Category:    found.ID,
 		Direction:   direction,
 		Amount:      amount,
@@ -231,6 +232,28 @@ func (r *reader) descriptionOf(row *table.Row) string {
 	return description
 }
 
+// fitted shortens a description that is too long. The note then keeps the whole one,
+// if it fits.
+func fitted(description, note string) (shortened, kept string) {
+	letters := []rune(description)
+	if len(letters) <= ledger.MaxDescriptionLength {
+		return description, note
+	}
+	return string(letters[:ledger.MaxDescriptionLength]), withNote(note, description)
+}
+
+// withNote adds a text to the note of a line, unless both do not fit.
+func withNote(note, added string) string {
+	kept := added
+	if note != "" {
+		kept = note + noteSeparator + added
+	}
+	if utf8.RuneCountInString(kept) > ledger.MaxNoteLength {
+		return note
+	}
+	return kept
+}
+
 // categoryOf returns the category of a line and its note. The note also keeps
 // the name of a category that the owner does not have, if it fits.
 func (r *reader) categoryOf(row *table.Row) (ledger.Category, string) {
@@ -241,14 +264,7 @@ func (r *reader) categoryOf(row *table.Row) (ledger.Category, string) {
 	if found, exists := r.categories.find(name); exists {
 		return found, note
 	}
-	kept := unknownCategoryNote + name
-	if note != "" {
-		kept = note + noteSeparator + kept
-	}
-	if utf8.RuneCountInString(kept) > ledger.MaxNoteLength {
-		kept = note
-	}
-	return r.categories.other(), kept
+	return r.categories.other(), withNote(note, unknownCategoryNote+name)
 }
 
 // moneyOf returns the direction and the amount of a line, or zero for what is

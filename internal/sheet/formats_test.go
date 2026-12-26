@@ -299,6 +299,24 @@ func TestTheSignOfASumDoesNotCount(t *testing.T) {
 	}
 }
 
+// Some banks write everything about a payment in one cell.
+func TestALongDescriptionGoesToTheNote(t *testing.T) {
+	long := strings.Repeat("ç", ledger.MaxDescriptionLength+30)
+	read := func(description, note string) ledger.Entry {
+		entries, err := sheet.Read([]byte("Data;Descrição;Valor;Obs\n10/04/2026;"+description+";-1;"+note+"\n"),
+			fileName, ledger.AllCategories(nil), noSuggestions)
+		require.NoError(t, err)
+		return entries[0]
+	}
+
+	require.Equal(t, strings.Repeat("ç", ledger.MaxDescriptionLength), read(long, "").Description)
+	require.Equal(t, long, read(long, "").Note)
+	require.Equal(t, "x · "+long, read(long, "x").Note)
+	full := strings.Repeat("n", ledger.MaxNoteLength)
+	require.Equal(t, full, read(long, full).Note, "what the person wrote comes first")
+	require.Empty(t, read(long[:ledger.MaxDescriptionLength], "").Note)
+}
+
 // Without a sign in the whole file, only the type tells what went out.
 func TestStatementOfABankWithoutSigns(t *testing.T) {
 	content := "<OFX><STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260410<TRNAMT>1.050,10<MEMO>ALUGUEL</STMTTRN></OFX>"

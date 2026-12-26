@@ -19,7 +19,8 @@ import (
 // MaxNoteLength is the longest note of an entry, in letters.
 const MaxNoteLength = 1000
 
-const maxDescriptionLength = 200
+// MaxDescriptionLength is the longest description of an entry, in letters.
+const MaxDescriptionLength = 200
 
 // nul is the only character that the database cannot keep in a text.
 const nul = "\x00"
@@ -66,7 +67,7 @@ func (e *Entry) Normalized() (*Entry, error) {
 	normalized.Note = strings.TrimSpace(e.Note)
 
 	err := errors.Join(
-		checkText("description", normalized.Description, maxDescriptionLength),
+		checkText("description", normalized.Description, MaxDescriptionLength),
 		checkOptionalText("note", normalized.Note, MaxNoteLength),
 		check(e.Category != category.ID{}, "category"),
 		check(e.Direction != 0, "direction"),
