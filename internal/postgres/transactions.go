@@ -18,10 +18,11 @@ import (
 )
 
 const (
+	// transactionColumns needs the owner in $1. Looking for the receipts of that
+	// owner alone matters: with EXISTS, PostgreSQL reads those of every person.
 	transactionColumns = `id, description, category, direction, amount_cents, occurred_on, note, account_id,
     plan_id, installment_number, installment_count, archive_id IS NOT NULL,
-    EXISTS (SELECT FROM receipts
-        WHERE receipts.owner_id = transactions.owner_id AND receipts.transaction_id = transactions.id)`
+    id IN (SELECT transaction_id FROM receipts WHERE owner_id = $1)`
 
 	selectMonths = `
 SELECT ` + transactionColumns + `
@@ -34,8 +35,9 @@ ORDER BY occurred_on, id`
     SELECT id FROM archives WHERE owner_id = $1 AND month IS NOT NULL
 ))`
 
+	// selectMonthNames avoids the time zone that date_trunc gives to a plain date.
 	selectMonthNames = `
-SELECT DISTINCT date_trunc('month', occurred_on)::date AS month
+SELECT DISTINCT date_trunc('month', occurred_on::timestamp)::date AS month
 FROM transactions
 WHERE owner_id = $1 AND ` + ofMonths + `
 ORDER BY month DESC`
