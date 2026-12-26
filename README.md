@@ -3,6 +3,15 @@
 The entries of the FinTrack platform: income, expenses and everything derived
 from them. Go, PostgreSQL and no state in memory.
 
+[![CI](https://github.com/AF2B/fintrack-ledger/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AF2B/fintrack-ledger/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/github/v/tag/AF2B/fintrack-ledger?label=version)](https://github.com/AF2B/fintrack-ledger/tags)
+
+- [Run](#run)
+- [Architecture](#architecture)
+- [API](#api)
+- [Rules](#rules)
+- [Versions](#versions)
+
 ## Run
 
 ```bash
@@ -108,7 +117,7 @@ leaves doubt goes to Outro.
 | `/accounts`, `POST /transactions/account` | where the money is, with what each account has today; moves several entries to one |
 | `GET /accounts/{id}/statements` | statements of a credit card: two closed, with what is left to pay and what is already scheduled, plus what is owed from before them, the open one and the next three |
 | `GET /accounts/{id}/statements/{day}` | what is in the statement that closes on that day, the newest 200, with the totals of all of it |
-| `/transfers` | money that moves between two accounts: neither income nor expense. `PUT` corrects one |
+| `/transfers` | money that moves between two accounts: neither income nor expense. `GET` lists the latest 100, and `PUT` corrects one |
 | `/categories` | built-in and custom categories |
 | `GET /categories/suggestion` | category and direction that an entry with a `description` probably has: what the owner did before wins over what a word usually means. Both are `null` without a guess |
 | `/installment-plans` | purchases in installments: settle, anticipate, remove |
@@ -116,6 +125,7 @@ leaves doubt goes to Outro.
 | `GET /recurring/summary` | income and expenses that every month has at least: the sum of the recurring entries |
 | `/months/{month}/close`, `/reopen`, `/archives` | closed months, imported files and the comparison between months and years |
 | `/months/{month}/export`, `/archives/export` | Excel files with the entries |
+| `GET /archives/transactions` | every entry of the history, for the report |
 | `POST /archives` | imports spreadsheets and OFX statements into the history |
 | `POST /transactions/review` | reads the same spreadsheets and records nothing: tells what is repeated (a purchase with a coupon, up to 3 days away), what is in a closed month and which accounts the owner does not have |
 | `POST /transactions/batch` | records up to 5,000 entries, all or none |
@@ -135,7 +145,7 @@ leaves doubt goes to Outro.
 - An account with a closing and a due day is a credit card. A purchase on the closing
   day goes to the next statement. Paying a statement is a transfer to the card.
 - An import and a restore are all or nothing.
-- `POST /transactions`, `/transactions/batch` and `/installment-plans` accept an
+- `POST /transactions`, `/transactions/batch`, `/installment-plans` and `/transfers` accept an
   `Idempotency-Key` with a UUID: the same request sent again creates nothing. `anticipate` accepts
   `remaining`, the number of installments ahead on the screen, for the same reason.
 - An error follows RFC 9457: `code` is stable, `fields` names what is invalid.
