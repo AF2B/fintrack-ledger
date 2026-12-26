@@ -306,6 +306,24 @@ func (r *reader) accountOf(row *table.Row, note string) (account uuid.UUID, kept
 	return uuid.Nil, withNote(note, unknownAccountNote+name)
 }
 
+// UnknownAccount reads back the account that a note keeps because the owner does not
+// have it, or nil when the note keeps none that could be created.
+func UnknownAccount(note string) *ledger.UnknownAccount {
+	place := strings.LastIndex(note, unknownAccountNote)
+	if place < 0 {
+		return nil
+	}
+	rest, isWhole := strings.CutSuffix(note[:place], noteSeparator)
+	if place > 0 && !isWhole {
+		return nil // a person wrote it in the middle of a sentence
+	}
+	account, err := ledger.AccountInput{Name: note[place+len(unknownAccountNote):]}.Normalized()
+	if err != nil {
+		return nil
+	}
+	return &ledger.UnknownAccount{Name: account.Name, Note: rest}
+}
+
 // moneyOf returns the direction and the amount of a line, or zero for what is
 // not clear.
 //
