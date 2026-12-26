@@ -31,6 +31,12 @@ FROM transactions
 WHERE owner_id = $1 AND occurred_on >= $2 AND occurred_on < $3 AND ` + ofMonths + `
 ORDER BY occurred_on, id`
 
+	selectEveryMonth = `
+SELECT ` + transactionColumns + `
+FROM transactions
+WHERE owner_id = $1 AND ` + ofMonths + `
+ORDER BY occurred_on DESC, id`
+
 	// ofMonths leaves out the entries of imported files: they are history only.
 	ofMonths = `(archive_id IS NULL OR archive_id IN (
     SELECT id FROM archives WHERE owner_id = $1 AND month IS NOT NULL
@@ -144,6 +150,36 @@ func (s *Store) MonthRange(
 		return nil, fmt.Errorf("read months: %w", err)
 	}
 	return transactions, nil
+}
+
+// Search visits every entry of every month, the newest first. The entries of imported
+// files are history only, and are left out.
+//
+// Parameters:
+//   - ctx: bounds the read
+//   - owner: person the entries belong to
+//   - visit: receives each entry, which is only valid during the call
+func (s *Store) Search(
+	ctx context.Context,
+	owner ledger.OwnerID,
+	visit func(*ledger.Transaction),
+) error {
+	rows, err := s.pool.Query(ctx, selectEveryMonth, uuid.UUID(owner))
+	if err != nil {
+		return fmt.Errorf("query entries: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		transaction, err := scanTransaction(rows)
+		if err != nil {
+			return fmt.Errorf("read entries: %w", err)
+		}
+		visit(&transaction)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read entries: %w", err)
+	}
+	return nil
 }
 
 // BalanceBefore returns what is left of everything recorded before a month and of
