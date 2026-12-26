@@ -57,6 +57,14 @@ SELECT (
     + (SELECT coalesce(sum(initial_cents), 0) FROM accounts WHERE owner_id = $1)
 )::bigint`
 
+	// selectLivingCost leaves out what a plan or a recurring entry already tells.
+	selectLivingCost = `
+SELECT date_trunc('month', occurred_on::timestamp)::date, sum(amount_cents)::bigint
+FROM transactions
+WHERE owner_id = $1 AND occurred_on >= $2 AND occurred_on < $3 AND direction = $4
+  AND plan_id IS NULL AND recurring_id IS NULL AND ` + ofMonths + `
+GROUP BY 1`
+
 	insertTransaction = `
 INSERT INTO transactions (
     owner_id, request_id, description, category, direction, amount_cents, occurred_on, note, account_id
@@ -203,6 +211,39 @@ func (s *Store) BalanceBefore(
 		return 0, fmt.Errorf("read balance: %w", err)
 	}
 	return balance, nil
+}
+
+// LivingCost returns what each month spent besides installments and recurring entries.
+//
+// Parameters:
+//   - ctx: bounds the read
+//   - owner: person who spent it
+//   - first: first month
+//   - last: last month, included
+func (s *Store) LivingCost(
+	ctx context.Context,
+	owner ledger.OwnerID,
+	first calendar.Month,
+	last calendar.Month,
+) (map[calendar.Month]money.Cents, error) {
+	rows, err := s.pool.Query(ctx, selectLivingCost,
+		uuid.UUID(owner), first.Day(1).Time(), last.AddMonths(1).Day(1).Time(), flow.Expense.String())
+	if err != nil {
+		return nil, fmt.Errorf("query living cost: %w", err)
+	}
+	costs := make(map[calendar.Month]money.Cents, first.Until(last)+1)
+	var (
+		month  time.Time
+		amount money.Cents
+	)
+	_, err = pgx.ForEachRow(rows, []any{&month, &amount}, func() error {
+		costs[calendar.MonthOf(month)] = amount
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read living cost: %w", err)
+	}
+	return costs, nil
 }
 
 // Months returns every month that has entries, the latest first.
