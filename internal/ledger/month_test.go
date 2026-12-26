@@ -154,6 +154,17 @@ func april(t *testing.T) calendar.Month {
 	return parsed
 }
 
+func TestSearchAlsoReadsTheNote(t *testing.T) {
+	entries := []ledger.Transaction{
+		{Description: "Loja 42", Note: "Presente da Mãe"},
+		{Description: "Mãe", Note: ""},
+		{Description: "Mercado", Note: "feira"},
+	}
+	view := ledger.ViewMonth(calendar.Month{}, entries, &ledger.Filter{Search: "mae"})
+
+	require.Equal(t, entries[:2], view.Transactions)
+}
+
 func TestSearchForgivesAccents(t *testing.T) {
 	entries := []ledger.Transaction{
 		{Description: "Farmácia São João"},

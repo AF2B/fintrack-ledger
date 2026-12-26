@@ -23,6 +23,7 @@ const (
 
 // Filter narrows the entries of a month. A zero field accepts everything.
 type Filter struct {
+	// Search is a part of the description or of the note.
 	Search    string
 	Tag       string
 	Account   uuid.UUID
@@ -105,13 +106,20 @@ func (f *Filter) apply(transactions []Transaction) []Transaction {
 }
 
 func (f *Filter) accepts(entry *Entry, search string) bool {
-	return strings.Contains(foldText(entry.Description), search) &&
+	return hasText(entry, search) &&
 		(f.Category == category.ID{} || f.Category == entry.Category) &&
 		(f.Tag == "" || containsTag(entry.Tags(), f.Tag)) &&
 		(f.Account == uuid.Nil || f.Account == entry.Account) &&
 		(f.Direction == 0 || f.Direction == entry.Direction) &&
 		(f.From.IsZero() || entry.Date.Compare(f.From) >= 0) &&
 		(f.To.IsZero() || entry.Date.Compare(f.To) <= 0)
+}
+
+// hasText looks for a text, already folded, in what a person writes about an entry.
+func hasText(entry *Entry, search string) bool {
+	return search == "" ||
+		strings.Contains(foldText(entry.Description), search) ||
+		strings.Contains(foldText(entry.Note), search)
 }
 
 // foldText writes a text as people type it in a hurry: in lower case and without
