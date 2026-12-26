@@ -68,6 +68,16 @@ func (a AccountInput) Normalized() (AccountInput, error) {
 	return a, nil
 }
 
+// MayBeSameAccount tells whether two entries that are otherwise equal can be the same
+// one. Without an account on one of the sides, nothing tells them apart.
+//
+// Parameters:
+//   - left: account of the first entry, or [uuid.Nil]
+//   - right: account of the second entry, or [uuid.Nil]
+func MayBeSameAccount(left, right uuid.UUID) bool {
+	return left == uuid.Nil || right == uuid.Nil || left == right
+}
+
 // TransferInput is money that a person moves between two accounts of their own.
 // It changes neither the income nor the expenses of the month.
 type TransferInput struct {

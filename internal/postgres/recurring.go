@@ -29,11 +29,13 @@ INSERT INTO recurring_entries (owner_id, description, category, direction, amoun
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING id`
 
+	// recurringExists follows [ledger.MayBeSameAccount].
 	recurringExists = `
 SELECT EXISTS (
     SELECT 1 FROM recurring_entries
     WHERE owner_id = $1 AND description = $2 AND category = $3 AND direction = $4
       AND amount_cents = $5 AND day = $6 AND id <> $7
+      AND (account_id IS NULL OR $8::uuid IS NULL OR account_id = $8)
 )`
 
 	updateRecurring = `
@@ -46,7 +48,8 @@ RETURNING id`
 	deleteRecurring = `DELETE FROM recurring_entries WHERE owner_id = $1 AND id = $2 RETURNING id`
 
 	// applyRecurring also skips an entry that a person typed by hand. The entries
-	// of an imported file do not count: they are not in the month.
+	// of an imported file do not count: they are not in the month. The accounts follow
+	// [ledger.MayBeSameAccount].
 	applyRecurring = `
 INSERT INTO transactions (
     owner_id, recurring_id, recurring_month,
@@ -57,6 +60,7 @@ WHERE NOT EXISTS (
     SELECT 1 FROM transactions
     WHERE owner_id = $1 AND description = $4 AND category = $5 AND direction = $6
       AND amount_cents = $7 AND occurred_on = $8 AND archive_id IS NULL
+      AND (account_id IS NULL OR $10::uuid IS NULL OR account_id = $10)
 )
 ON CONFLICT (owner_id, recurring_id, recurring_month) WHERE recurring_id IS NOT NULL DO NOTHING`
 
@@ -294,7 +298,7 @@ func checkUnique(
 ) error {
 	var exists bool
 	err := tx.QueryRow(ctx, recurringExists, uuid.UUID(owner), input.Description, input.Category.String(),
-		input.Direction.String(), int64(input.Amount), input.Day, id).Scan(&exists)
+		input.Direction.String(), int64(input.Amount), input.Day, id, optionalID(input.Account)).Scan(&exists)
 	if err != nil {
 		return err
 	}

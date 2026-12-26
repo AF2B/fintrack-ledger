@@ -97,14 +97,14 @@ func markRepeated(entries []ReviewedEntry, seen map[movementKey][]known, file in
 		entry := &entries[index]
 		merchant := merchantOf(entry.Description)
 		entry.Repeats = pair(seen[keyOf(&entry.Entry)], file, func(candidate *known) bool {
-			return candidate.merchant == merchant && candidate.mayBeIn(entry.Account)
+			return candidate.merchant == merchant && MayBeSameAccount(candidate.account, entry.Account)
 		})
 	}
 	for index := range entries {
 		entry := &entries[index]
 		if entry.Repeats == "" {
 			entry.Repeats = pair(seen[keyOf(&entry.Entry)], file, func(candidate *known) bool {
-				return candidate.mayBeIn(entry.Account)
+				return MayBeSameAccount(candidate.account, entry.Account)
 			})
 		}
 	}
@@ -113,12 +113,6 @@ func markRepeated(entries []ReviewedEntry, seen map[movementKey][]known, file in
 			remember(seen, &entries[index].Entry)
 		}
 	}
-}
-
-// mayBeIn tells whether the entry can be the same as one of an account. Without an
-// account on both sides, nothing tells them apart.
-func (k *known) mayBeIn(account uuid.UUID) bool {
-	return k.account == uuid.Nil || account == uuid.Nil || k.account == account
 }
 
 // pair takes the first candidate that fits and that the file has not repeated
