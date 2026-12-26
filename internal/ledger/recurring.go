@@ -55,6 +55,21 @@ func (r *RecurringInput) Normalized() (*RecurringInput, error) {
 	return &normalized, nil
 }
 
+// SummarizeRecurring totals what every month has at least: each recurring entry comes
+// once in it.
+func SummarizeRecurring(recurring []Recurring) Summary {
+	var income, expense money.Cents
+	for index := range recurring {
+		switch recurring[index].Direction {
+		case flow.Income:
+			income += recurring[index].Amount
+		case flow.Expense:
+			expense += recurring[index].Amount
+		}
+	}
+	return newSummary(income, expense)
+}
+
 // In returns the entry that the recurring one creates in a month.
 func (r *RecurringInput) In(month calendar.Month) *Entry {
 	return &Entry{

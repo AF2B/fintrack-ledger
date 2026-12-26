@@ -30,6 +30,7 @@ type newRecurring struct {
 
 func (a *api) recurringRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /recurring", a.owned(a.handleRecurring))
+	mux.HandleFunc("GET /recurring/summary", a.owned(a.handleRecurringSummary))
 	mux.HandleFunc("POST /recurring", a.owned(a.handleCreateRecurring))
 	mux.HandleFunc("PUT /recurring/{id}", a.owned(a.handleUpdateRecurring))
 	mux.HandleFunc("DELETE /recurring/{id}", a.owned(a.handleDeleteRecurring))
@@ -43,6 +44,15 @@ func (a *api) handleRecurring(w http.ResponseWriter, r *http.Request, owner ledg
 		return err
 	}
 	a.writeJSON(w, r, http.StatusOK, recurring)
+	return nil
+}
+
+func (a *api) handleRecurringSummary(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
+	recurring, err := a.store.Recurring(r.Context(), owner)
+	if err != nil {
+		return err
+	}
+	a.writeJSON(w, r, http.StatusOK, ledger.SummarizeRecurring(recurring))
 	return nil
 }
 
