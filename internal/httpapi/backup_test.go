@@ -1,8 +1,11 @@
 package httpapi_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -38,6 +41,25 @@ func TestBackupBringsEverythingBack(t *testing.T) {
 	require.Equal(t, 1, other.apply("/recurring", "2026-04"))
 	require.JSONEq(t, string(person.call(http.MethodGet, "/archives", nil, http.StatusOK)),
 		string(other.call(http.MethodGet, "/archives", nil, http.StatusOK)))
+}
+
+// The receipts alone may take 27 MB of the file, and the entries come on top of them.
+func TestABackupMayBeLargerThanAnyOtherFile(t *testing.T) {
+	person := newPerson(t)
+	const largestFile, largestBackup = 32 << 20, 64 << 20
+	padded := func(size int) json.RawMessage {
+		return json.RawMessage("{" + strings.Repeat(" ", size-2) + "}")
+	}
+	send := func(content json.RawMessage) int {
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/backup", bytes.NewReader(content))
+		request.Header.Set("X-Owner-ID", person.owner)
+		recorder := httptest.NewRecorder()
+		person.handler.ServeHTTP(recorder, request)
+		return recorder.Code
+	}
+
+	require.Equal(t, http.StatusNoContent, send(padded(largestFile+1)))
+	require.Equal(t, http.StatusRequestEntityTooLarge, send(padded(largestBackup+1)))
 }
 
 func TestRefusedBackupChangesNothing(t *testing.T) {
