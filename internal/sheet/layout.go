@@ -137,11 +137,20 @@ func (l *layout) isCard() bool {
 		})
 }
 
+// hasNegative only looks at entries: a list of expenses may end with a negative sum.
 func (l *layout) hasNegative() bool {
 	return slices.ContainsFunc(l.rows, func(row table.Row) bool {
+		if _, hasDate := l.dates.Parse(l.cell(&row, dateColumn)); !hasDate || l.isBalance(&row) {
+			return false
+		}
 		amount, valid := l.amounts.Parse(l.cell(&row, amountColumn))
 		return valid && amount < 0
 	})
+}
+
+// isBalance recognizes the line where a bank tells the balance, among the entries.
+func (l *layout) isBalance(row *table.Row) bool {
+	return balanceWords[table.Fold(l.cell(row, descriptionColumn).Text)]
 }
 
 // balanceRises tells whether each amount was added to the balance of the line

@@ -283,6 +283,22 @@ func TestStatementOfABankKeepsTheDirection(t *testing.T) {
 	require.Equal(t, "PIX JOANA", entries[0].Description)
 }
 
+// What the bank sums is not an entry, and says nothing about the sign of the others.
+func TestTheSignOfASumDoesNotCount(t *testing.T) {
+	const purchases = "Data;Descrição;Valor\n10/04/2026;Bar;10,00\n11/04/2026;Feira;5,00\n"
+	for name, sum := range map[string]string{
+		"without a day": ";Saldo;-15,00\n", "total": ";Total;-15,00\n", "with a day": "11/04/2026;Saldo do dia;-15,00\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			entries, err := sheet.Read([]byte(purchases+sum), fileName, ledger.AllCategories(nil), noSuggestions)
+			require.NoError(t, err)
+			require.Len(t, entries, 2)
+			require.Equal(t, flow.Expense, entries[0].Direction)
+			require.Equal(t, flow.Expense, entries[1].Direction)
+		})
+	}
+}
+
 // Without a sign in the whole file, only the type tells what went out.
 func TestStatementOfABankWithoutSigns(t *testing.T) {
 	content := "<OFX><STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260410<TRNAMT>1.050,10<MEMO>ALUGUEL</STMTTRN></OFX>"
