@@ -90,6 +90,53 @@ func TestForecastDoesNotExpectAnAppliedEntryAgain(t *testing.T) {
 	require.Equal(t, 10500, forecast.Months[1].Summary.Expense)
 }
 
+func TestForecastExpectsARecurringEntryInTheMonthsThatWereSkipped(t *testing.T) {
+	person := newPerson(t)
+	person.call(http.MethodPost, "/recurring", recurringEntry("Aluguel", 30000, 20), http.StatusCreated)
+	before := person.forecast()
+
+	person.apply("/recurring", "2026-07")
+
+	require.Equal(t, before, person.forecast(), "the months in between are still to come")
+	require.Equal(t, 1, person.apply("/recurring", "2026-05"))
+	require.Equal(t, before, person.forecast())
+}
+
+func TestForecastWaitsForTheMonthThatARepeatedEntryStartsIn(t *testing.T) {
+	person := newPerson(t)
+	course := entry("Curso", "educacao", "saida", 30000, "2026-06-10")
+	source := read[struct{ ID string }](t, person.call(http.MethodPost, "/transactions", course, http.StatusCreated))
+	repeated := recurringEntry("Curso", 30000, 10)
+	repeated["source"] = source.ID
+	person.call(http.MethodPost, "/recurring", repeated, http.StatusCreated)
+
+	expenses := make([]int, 0, 6)
+	for _, month := range person.forecast().Months {
+		expenses = append(expenses, month.Summary.Expense)
+	}
+
+	require.Equal(t, []int{0, 0, 30000, 30000, 30000, 30000}, expenses)
+}
+
+// A backup made before the months were kept only tells the last one.
+func TestAnOldBackupStillTellsWhichMonthsWereApplied(t *testing.T) {
+	person := newPerson(t)
+	person.call(http.MethodPost, "/recurring", recurringEntry("Luz", 10000, 20), http.StatusCreated)
+	person.apply("/recurring", "2026-04")
+	person.apply("/recurring", "2026-05")
+	path := "/transactions/" + person.month("2026-04").Transactions[0].ID
+	person.call(http.MethodPut, path, entry("Luz", "moradia", "saida", 12345, "2026-04-20"), http.StatusNoContent)
+	before := person.forecast()
+	backup := read[map[string]any](t, person.call(http.MethodGet, "/backup", nil, http.StatusOK))
+	for _, item := range backup["recurring"].([]any) {
+		delete(item.(map[string]any), "applied_months")
+	}
+
+	person.call(http.MethodPut, "/backup", backup, http.StatusNoContent)
+
+	require.Equal(t, before, person.forecast())
+}
+
 // After everything is cleared, nothing was applied to the month anymore. What is in
 // a closed month was, and stays.
 func TestForecastExpectsARecurringEntryAgainAfterTheClearing(t *testing.T) {

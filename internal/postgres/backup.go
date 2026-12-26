@@ -43,9 +43,11 @@ var deleteOwner = [...]string{
 
 // Columns of each table, in the order a restore writes them.
 var (
-	categoryRestore    = strings.Fields(`owner_id id label icon removed`)
-	archiveRestore     = strings.Fields(`owner_id id name origin month registered_on`)
-	recurringRestore   = strings.Fields(`owner_id id last_month description category direction amount_cents day note account_id`)
+	categoryRestore  = strings.Fields(`owner_id id label icon removed`)
+	archiveRestore   = strings.Fields(`owner_id id name origin month registered_on`)
+	recurringRestore = strings.Fields(`
+		owner_id id last_month applied_months first_month
+		description category direction amount_cents day note account_id`)
 	transactionRestore = strings.Fields(`
 		owner_id id archive_id recurring_id recurring_month plan_id installment_number installment_count
 		description category direction amount_cents occurred_on note account_id`)
@@ -162,7 +164,8 @@ func restoreAll(
 	}
 	err = restore(ctx, tx, "recurring_entries", recurringRestore, backup.Recurring,
 		func(item *ledger.Recurring) []any {
-			return recurringArguments(&item.RecurringInput, id, item.ID, firstDay(item.LastMonth))
+			return recurringArguments(
+				&item.RecurringInput, id, item.ID, firstDay(item.LastMonth), firstDays(item.Applied), firstDay(item.First))
 		})
 	if err != nil {
 		return err
@@ -174,7 +177,7 @@ func restoreAll(
 	if err != nil {
 		return err
 	}
-	return restore(ctx, tx, "transactions", transactionRestore, backup.Transactions,
+	err = restore(ctx, tx, "transactions", transactionRestore, backup.Transactions,
 		func(item *ledger.BackupTransaction) []any {
 			keys := []any{id, item.ID, item.ArchiveID, item.RecurringID, firstDay(item.RecurringMonth), nil, nil, nil}
 			if plan := item.Installment; plan != nil {
@@ -182,6 +185,11 @@ func restoreAll(
 			}
 			return entryArguments(&item.Entry, keys...)
 		})
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, completeApplied, id)
+	return err
 }
 
 // restore copies items into a table.
@@ -229,10 +237,7 @@ func scanLinks(row pgx.CollectableRow) (ledger.BackupTransaction, error) {
 		month *time.Time
 	)
 	err := row.Scan(&links.ID, &links.ArchiveID, &links.RecurringID, &month)
-	if month != nil {
-		created := calendar.MonthOf(*month)
-		links.RecurringMonth = &created
-	}
+	links.RecurringMonth = optionalMonth(month)
 	return links, err
 }
 
@@ -257,6 +262,15 @@ func firstDay(month *calendar.Month) *time.Time {
 	}
 	first := month.Day(1).Time()
 	return &first
+}
+
+// firstDays is how a list of months is stored. It is never nil: the column takes no null.
+func firstDays(months []calendar.Month) []time.Time {
+	days := make([]time.Time, len(months))
+	for index := range months {
+		days[index] = months[index].Day(1).Time()
+	}
+	return days
 }
 
 // refused translates the violation of a rule of the database.

@@ -202,7 +202,7 @@ func entriesOf(
 		exists := slices.ContainsFunc(known[identityOf(entry)], func(account uuid.UUID) bool {
 			return MayBeSameAccount(account, entry.Account)
 		})
-		if exists || recurring[index].reached(month) {
+		if exists || !recurring[index].isExpectedIn(month) {
 			continue
 		}
 		entries = append(entries, ExpectedEntry{Entry: entry})
@@ -210,10 +210,11 @@ func entriesOf(
 	return entries
 }
 
-// reached tells whether the entry was already applied to the month, or to a later
-// one: what a person changed or deleted there since then stays that way.
-func (r *Recurring) reached(month calendar.Month) bool {
-	return r.LastMonth != nil && r.LastMonth.Compare(month) >= 0
+// isExpectedIn tells whether the month is still to receive the entry. Once applied, what
+// a person changed or deleted there stays that way.
+func (r *Recurring) isExpectedIn(month calendar.Month) bool {
+	hasStarted := r.First == nil || r.First.Compare(month) <= 0
+	return hasStarted && !slices.Contains(r.Applied, month)
 }
 
 func sumEntries(entries []ExpectedEntry) Summary {
