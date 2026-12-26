@@ -244,8 +244,7 @@ func missingFrom(
 // isExpectedIn tells whether the month is still to receive the entry. Once applied, what
 // a person changed or deleted there stays that way.
 func (r *Recurring) isExpectedIn(month calendar.Month) bool {
-	hasStarted := r.First == nil || r.First.Compare(month) <= 0
-	return hasStarted && !slices.Contains(r.Applied, month)
+	return r.HasStarted(month) && !slices.Contains(r.Applied, month)
 }
 
 func sumEntries(entries []ExpectedEntry) Summary {

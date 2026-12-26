@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -238,7 +239,7 @@ func (s *Store) DeleteRecurring(
 //   - ctx: bounds the write
 //   - owner: person the entries belong to
 //   - month: month that receives the entries
-//   - only: the one recurring entry to apply, or nil for all of them
+//   - only: the one recurring entry to apply, or nil for all that already started
 //
 // It returns how many entries were created. The error is [ledger.ErrNotFound]
 // when the one asked for does not exist.
@@ -261,7 +262,7 @@ func (s *Store) ApplyRecurring(
 		if err != nil {
 			return err
 		}
-		if recurring, err = choose(recurring, only); err != nil {
+		if recurring, err = choose(recurring, only, month); err != nil {
 			return err
 		}
 		for index := range recurring {
@@ -279,10 +280,16 @@ func (s *Store) ApplyRecurring(
 	return created, nil
 }
 
-// choose keeps the one entry asked for, or all of them.
-func choose(recurring []ledger.Recurring, only *uuid.UUID) ([]ledger.Recurring, error) {
+// choose keeps the one entry asked for, whatever the month, or all that already started.
+func choose(
+	recurring []ledger.Recurring,
+	only *uuid.UUID,
+	month calendar.Month,
+) ([]ledger.Recurring, error) {
 	if only == nil {
-		return recurring, nil
+		return slices.DeleteFunc(recurring, func(item ledger.Recurring) bool { //nolint:gocritic // signature of slices
+			return !item.HasStarted(month)
+		}), nil
 	}
 	for index := range recurring {
 		if recurring[index].ID == *only {
