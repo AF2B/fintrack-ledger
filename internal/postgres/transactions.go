@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/AF2B/fintrack-domain/calendar"
 	"github.com/AF2B/fintrack-domain/category"
@@ -96,6 +97,10 @@ WHERE owner_id = $1 AND deleted_at < now() - make_interval(secs => $2)`
 	deleteTransactions = `DELETE FROM transactions WHERE owner_id = $1 AND archive_id IS NULL`
 )
 
+// defaultMonthCapacity is how many entries most months fit in: two for each day. It
+// does not grow with the range, which may come from the dates of a file.
+const defaultMonthCapacity = 64
+
 // restorePeriod is how long a deleted entry can be taken back.
 const restorePeriod = 10 * time.Minute
 
@@ -126,7 +131,7 @@ func (s *Store) MonthRange(
 	if err != nil {
 		return nil, fmt.Errorf("query months: %w", err)
 	}
-	transactions, err := pgx.CollectRows(rows, scanTransaction)
+	transactions, err := pgx.AppendRows(make([]ledger.Transaction, 0, defaultMonthCapacity), rows, scanTransaction)
 	if err != nil {
 		return nil, fmt.Errorf("read months: %w", err)
 	}
@@ -474,34 +479,39 @@ func entryArguments(entry *ledger.Entry, keys ...any) []any {
 	)
 }
 
+// scanTransaction runs for each entry of each month that a person opens. The
+// identifiers are read as bytes: [uuid.UUID] would write each one as text and
+// parse it again. The variables share one struct because pgx sends each of them
+// to the heap.
 func scanTransaction(row pgx.CollectableRow) (ledger.Transaction, error) {
-	var (
+	var read struct {
 		stored                      ledger.Transaction
 		categoryCode, directionCode string
 		occurredOn                  time.Time
-		accountID, planID           *uuid.UUID
-		number, count               *int
-	)
+		accountID, planID           pgtype.UUID
+		number, count               pgtype.Int4
+	}
+	stored := &read.stored
 	err := row.Scan(
-		&stored.ID, &stored.Description, &categoryCode, &directionCode,
-		&stored.Amount, &occurredOn, &stored.Note, &accountID, &planID, &number, &count,
+		(*[16]byte)(&stored.ID), &stored.Description, &read.categoryCode, &read.directionCode,
+		(*int64)(&stored.Amount), &read.occurredOn, &stored.Note, &read.accountID, &read.planID, &read.number, &read.count,
 		&stored.Archived, &stored.HasReceipt,
 	)
 	if err != nil {
 		return ledger.Transaction{}, err
 	}
-	if stored.Category, err = category.Parse(categoryCode); err != nil {
+	if stored.Category, err = category.Parse(read.categoryCode); err != nil {
 		return ledger.Transaction{}, err
 	}
-	if stored.Direction, err = flow.Parse(directionCode); err != nil {
+	if stored.Direction, err = flow.Parse(read.directionCode); err != nil {
 		return ledger.Transaction{}, err
 	}
-	stored.Date = calendar.DateOf(occurredOn)
-	if accountID != nil {
-		stored.Account = *accountID
+	stored.Date = calendar.DateOf(read.occurredOn)
+	stored.Account = read.accountID.Bytes // zero, as [uuid.Nil], when there is none
+	if read.planID.Valid && read.number.Valid && read.count.Valid {
+		stored.Installment = &ledger.Installment{
+			PlanID: read.planID.Bytes, Number: int(read.number.Int32), Count: int(read.count.Int32),
+		}
 	}
-	if planID != nil && number != nil && count != nil {
-		stored.Installment = &ledger.Installment{PlanID: *planID, Number: *number, Count: *count}
-	}
-	return stored, nil
+	return *stored, nil
 }
