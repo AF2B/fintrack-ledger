@@ -214,8 +214,8 @@ func (r *reader) readEntry(row *table.Row) (*ledger.Entry, error) {
 		date = calendar.Date{}
 	}
 	found, note := r.categoryOf(row)
-	account, note := r.accountOf(row, note)
 	description, note := fitted(r.descriptionOf(row), note)
+	account, note := r.accountOf(row, note) // the last one: see [UnknownAccount]
 	direction, amount := r.moneyOf(row, found.Income)
 	entry := &ledger.Entry{
 		Description: description,
