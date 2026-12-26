@@ -94,6 +94,7 @@ leaves doubt goes to Outro.
 | Path | What it does |
 |---|---|
 | `/months`, `/transactions` | the entries of a month, with totals, spending by category, totals of each tag and daily balance. A tag is a `#word` in the note |
+| `GET /transactions/search` | the entries of every month that match a filter, the newest 200, with the totals of all of them. It takes the filter of `/transactions` |
 | `POST /transactions/category`, `/delete`, `/restore` | changes the category of several entries, deletes them or takes them back: all or none |
 | `GET /months/forecast` | balance of the next 6 months, from what is recorded or repeats every month |
 | `GET /transactions/upcoming` | expenses of the next 7 days, recorded or not, and the statements of credit cards still to be paid, overdue ones included. A debt from before the card was registered has no due day and stays out. What goes to a card is only in its statement |

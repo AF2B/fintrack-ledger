@@ -28,6 +28,8 @@ const (
 // TransactionStore keeps the entries of every owner.
 type TransactionStore interface {
 	Month(ctx context.Context, owner ledger.OwnerID, month calendar.Month) ([]ledger.Transaction, error)
+	// Search visits every entry of every month, the newest first.
+	Search(ctx context.Context, owner ledger.OwnerID, visit func(*ledger.Transaction)) error
 	Months(ctx context.Context, owner ledger.OwnerID) ([]calendar.Month, error)
 	Create(ctx context.Context, owner ledger.OwnerID, requestID *uuid.UUID, entry *ledger.Entry) (ledger.Transaction, error)
 	Update(ctx context.Context, owner ledger.OwnerID, id uuid.UUID, entry *ledger.Entry) error
@@ -40,6 +42,7 @@ type TransactionStore interface {
 func (a *api) transactionRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /months", a.owned(a.handleMonths))
 	mux.HandleFunc("GET /transactions", a.owned(a.handleMonth))
+	mux.HandleFunc("GET /transactions/search", a.owned(a.handleSearch))
 	mux.HandleFunc("POST /transactions", a.owned(a.handleCreate))
 	mux.HandleFunc("PUT /transactions/{id}", a.owned(a.handleUpdate))
 	mux.HandleFunc("DELETE /transactions/{id}", a.owned(a.handleDelete))
@@ -76,6 +79,20 @@ func (a *api) handleMonth(w http.ResponseWriter, r *http.Request, owner ledger.O
 		return err
 	}
 	a.writeJSON(w, r, http.StatusOK, ledger.ViewMonth(month, transactions, filter))
+	return nil
+}
+
+// handleSearch looks for entries in every month, closed ones included.
+func (a *api) handleSearch(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
+	filter, err := readFilter(r)
+	if err != nil {
+		return err
+	}
+	search := ledger.NewSearch(filter)
+	if err := a.store.Search(r.Context(), owner, search.Visit); err != nil {
+		return err
+	}
+	a.writeJSON(w, r, http.StatusOK, search.Found())
 	return nil
 }
 
