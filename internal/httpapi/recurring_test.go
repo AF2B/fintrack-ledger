@@ -116,3 +116,17 @@ func TestRecurringCannotBecomeEqualToAnother(t *testing.T) {
 	person.call(http.MethodPut, path, recurringEntry("Aluguel", 150000, 6), http.StatusNoContent)
 	person.another().call(http.MethodPut, path, recurringEntry("Aluguel", 150000, 6), http.StatusNotFound)
 }
+
+func TestRecurringSummaryIsOfTheOwner(t *testing.T) {
+	type summary struct {
+		Expense int `json:"expense_cents"`
+	}
+	person := newPerson(t)
+	person.call(http.MethodPost, "/recurring", recurringEntry("Aluguel", 1500, 10), http.StatusCreated)
+
+	mine := read[summary](t, person.call(http.MethodGet, "/recurring/summary", nil, http.StatusOK))
+	theirs := read[summary](t, person.another().call(http.MethodGet, "/recurring/summary", nil, http.StatusOK))
+
+	require.Equal(t, 1500, mine.Expense)
+	require.Zero(t, theirs.Expense)
+}

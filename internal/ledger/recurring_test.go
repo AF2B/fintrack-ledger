@@ -33,6 +33,20 @@ func TestRecurringNormalized(t *testing.T) {
 	}
 }
 
+func TestRecurringSummary(t *testing.T) {
+	rent, pay := *recurring(t), *recurring(t)
+	pay.Direction, pay.Amount = flow.Income, 600000
+
+	summary := ledger.SummarizeRecurring([]ledger.Recurring{
+		{RecurringInput: rent}, {RecurringInput: rent}, {RecurringInput: pay},
+	})
+
+	require.Equal(t, ledger.Summary{
+		Income: 600000, Expense: 300000, Balance: 300000, SpendingRate: 5000,
+	}, summary)
+	require.Zero(t, ledger.SummarizeRecurring(nil))
+}
+
 func recurring(t *testing.T) *ledger.RecurringInput {
 	t.Helper()
 	return &ledger.RecurringInput{
