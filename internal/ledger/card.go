@@ -35,17 +35,21 @@ type Statement struct {
 	// Remaining is what a closed statement still needs, and zero for the others.
 	// What the card receives pays the oldest statement first.
 	Remaining money.Cents `json:"remaining_cents"`
+	// Scheduled is what a payment of the next days covers. Remaining does not have
+	// it, so that nobody pays the same statement twice.
+	Scheduled money.Cents `json:"scheduled_cents"`
 }
 
 // Statements lists the last closed statements, the open one and the next ones.
 //
 // Parameters:
 //   - today: day that tells which statement is open
-//   - balance: what the card has today, negative when it is owed
+//   - position: what the card has today, negative when it is owed, and what it is
+//     about to receive
 //   - entries: every entry of the card within [Card.Window], in any order
 func (c *Card) Statements(
 	today calendar.Date,
-	balance money.Cents,
+	position Position,
 	entries []Transaction,
 ) []Statement {
 	first := c.closing(today).AddMonths(-pastStatements)
@@ -72,17 +76,28 @@ func (c *Card) Statements(
 			open += amount
 		}
 	}
-	shareDebt(-balance-open, statements[:pastStatements])
+	shareDebt(-position.Balance-open, position.Scheduled, statements[:pastStatements])
 	return statements
 }
 
 // shareDebt splits what is owed among the closed statements, from the newest to
 // the oldest: the oldest is the first one that a payment covers.
-func shareDebt(debt money.Cents, closed []Statement) {
+//
+// Parameters:
+//   - debt: what is owed today
+//   - scheduled: payments of the next days
+//   - closed: statements to fill, from the oldest to the newest
+func shareDebt(
+	debt money.Cents,
+	scheduled money.Cents,
+	closed []Statement,
+) {
 	for index := range slices.Backward(closed) {
-		amount := max(closed[index].Amount, 0)
-		closed[index].Remaining = min(max(debt, 0), amount)
-		debt -= closed[index].Amount
+		statement := &closed[index]
+		amount := max(statement.Amount, 0)
+		statement.Remaining = min(max(debt-scheduled, 0), amount)
+		statement.Scheduled = min(max(debt, 0), amount) - statement.Remaining
+		debt -= statement.Amount
 	}
 }
 

@@ -25,7 +25,7 @@ func TestStatementsOfACard(t *testing.T) {
 		transaction(t, "too old", "outro", flow.Expense, 7, "2026-01-24"),
 	}
 
-	statements := card.Statements(date(t, "2026-04-25"), -130, entries)
+	statements := card.Statements(date(t, "2026-04-25"), ledger.Position{Balance: -130}, entries)
 
 	require.Len(t, statements, 6)
 	require.Equal(t, ledger.Statement{
@@ -51,12 +51,20 @@ func TestPaymentsCoverTheOldestStatementFirst(t *testing.T) {
 		transaction(t, "after today", "outro", flow.Expense, later, "2026-04-20"),
 	}
 	for paid := money.Cents(0); paid <= older+newer+open; paid++ {
-		statements := card.Statements(date(t, "2026-04-15"), paid-older-newer-open, entries)
+		for scheduled := money.Cents(0); scheduled <= older+newer+open; scheduled++ {
+			position := ledger.Position{Balance: paid - older - newer - open, Scheduled: scheduled}
+			statements := card.Statements(date(t, "2026-04-15"), position, entries)
+			first, second := &statements[0], &statements[1]
 
-		require.Equal(t, max(older-paid, 0), statements[0].Remaining, "paid %d", paid)
-		require.Equal(t, max(older+newer-paid, 0), statements[0].Remaining+statements[1].Remaining, "paid %d", paid)
-		require.EqualValues(t, open+later, statements[2].Amount)
-		require.Zero(t, statements[2].Remaining)
+			covered := paid + scheduled
+			require.Equal(t, max(older-covered, 0), first.Remaining, "paid %d, scheduled %d", paid, scheduled)
+			require.Equal(t, max(older+newer-covered, 0), first.Remaining+second.Remaining, "paid %d, scheduled %d", paid, scheduled)
+			require.Equal(t, max(older-paid, 0), first.Remaining+first.Scheduled, "what is scheduled is still owed")
+			require.Equal(t, max(older+newer-paid, 0),
+				first.Remaining+first.Scheduled+second.Remaining+second.Scheduled)
+			require.EqualValues(t, open+later, statements[2].Amount)
+			require.Zero(t, statements[2].Remaining+statements[2].Scheduled)
+		}
 	}
 }
 
@@ -77,7 +85,7 @@ func TestEveryDayBelongsToOneStatement(t *testing.T) {
 func checkPurchase(t *testing.T, card *ledger.Card, day calendar.Date) {
 	t.Helper()
 	purchase := ledger.Transaction{Direction: flow.Expense, Amount: 1, Date: day}
-	statements := card.Statements(day, -1, []ledger.Transaction{purchase})
+	statements := card.Statements(day, ledger.Position{Balance: -1}, []ledger.Transaction{purchase})
 
 	var total money.Cents
 	for index := range statements {
