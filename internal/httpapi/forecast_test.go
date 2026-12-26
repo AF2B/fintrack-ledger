@@ -90,6 +90,17 @@ func TestForecastDoesNotExpectAnAppliedEntryAgain(t *testing.T) {
 	require.Equal(t, 10500, forecast.Months[1].Summary.Expense)
 }
 
+func TestForecastStartsWithTheMoneyOfTheAccounts(t *testing.T) {
+	person := newPerson(t)
+	person.createAccount("Banco", 50000)
+	old := person.createAccount("Antiga", 700)
+	person.createCard("Cartão", 25, 5)
+	person.call(http.MethodPost, "/transactions", entryIn(old, "saida", 200, "2026-03-02"), http.StatusCreated)
+	person.call(http.MethodDelete, "/accounts/"+old, nil, http.StatusNoContent)
+
+	require.Equal(t, 50500, person.forecast().Starting)
+}
+
 func TestForecastExpectsARecurringEntryInTheMonthsThatWereSkipped(t *testing.T) {
 	person := newPerson(t)
 	person.call(http.MethodPost, "/recurring", recurringEntry("Aluguel", 30000, 20), http.StatusCreated)

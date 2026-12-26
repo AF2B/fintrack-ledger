@@ -97,7 +97,7 @@ leaves doubt goes to Outro.
 | `GET /transactions/search` | the entries of every month that match a filter, the newest 200, with the totals of all of them. It takes the filter of `/transactions`, where `account=none` lists what is in no account |
 | `POST /transactions/category`, `/delete`, `/restore` | changes the category of several entries, deletes them or takes them back: all or none |
 | `GET /months/{month}/changes` | expenses of a month against the month before, by category, the largest change first. In the month that is still going on, both count until the day of today |
-| `GET /months/forecast` | balance of the next 6 months, from what is recorded or repeats every month |
+| `GET /months/forecast` | balance of the next 6 months, from what the accounts started with, what is recorded or repeats every month |
 | `GET /transactions/upcoming` | expenses of the next 7 days, recorded or not, and the statements of credit cards still to be paid, overdue ones included. A debt from before the card was registered has no due day and stays out. What goes to a card is only in its statement |
 | `POST /transactions/{id}/restore` | takes back an entry deleted in the last 10 minutes |
 | `/transactions/{id}/receipt` | the picture or the PDF that proves an entry, up to 2 MB each and 20 MB per person |
