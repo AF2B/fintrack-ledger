@@ -3,6 +3,7 @@ package ledger_test
 import (
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/AF2B/fintrack-domain/category"
@@ -102,5 +103,31 @@ func spent(t *testing.T, description string, amount money.Cents, day string) led
 	t.Helper()
 	return ledger.Entry{
 		Description: description, Category: category.Other, Direction: flow.Expense, Amount: amount, Date: date(t, day),
+	}
+}
+
+func TestEntriesOfDifferentAccountsAreNotTheSame(t *testing.T) {
+	bank, card := uuid.New(), uuid.New()
+	in := func(account uuid.UUID) ledger.Transaction {
+		stored := transaction(t, "Mercado", "alimentacao", flow.Expense, 5000, "2026-04-10")
+		stored.Account = account
+		return stored
+	}
+	tests := []struct {
+		name         string
+		file, stored uuid.UUID
+		repeats      string
+	}{
+		{"same account", bank, bank, "Mercado"},
+		{"another account", card, bank, ""},
+		{"file without an account", uuid.Nil, bank, "Mercado"},
+		{"recorded without an account", card, uuid.Nil, "Mercado"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			files := []ledger.ImportedFile{{Name: "a.csv", Entries: []ledger.Entry{in(test.file).Entry}}}
+			reviewed := ledger.ReviewFiles(files, []ledger.Transaction{in(test.stored)})
+			require.Equal(t, test.repeats, reviewed[0].Repeats)
+		})
 	}
 }
