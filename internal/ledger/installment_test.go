@@ -96,6 +96,20 @@ func TestADeletedInstallmentIsNotPaid(t *testing.T) {
 	require.Equal(t, 4, without(8).PaidCount, "the last one was paid before the others")
 }
 
+func TestAClosedMonthKeepsItsInstallment(t *testing.T) {
+	members := plan(t, 60000, "2026-04-10", 6)
+	members[1].Archived = true
+
+	open := ledger.OpenPlans(members, date(t, "2026-04-15"))
+
+	require.Equal(t, 4, open.Plans[0].RemainingCount)
+	require.Equal(t, money.Cents(40000), open.Committed)
+	settlement, err := ledger.Settle(members, date(t, "2026-04-15"))
+	require.NoError(t, err)
+	require.Equal(t, money.Cents(50000), settlement.Paid.Amount)
+	require.NotContains(t, settlement.Removed, members[1].ID)
+}
+
 func TestSettle(t *testing.T) {
 	tests := []struct {
 		name        string

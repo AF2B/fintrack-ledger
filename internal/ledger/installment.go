@@ -224,11 +224,12 @@ func Anticipate(plan []Transaction, seenAhead int, today calendar.Date) (Transac
 	return next, nil
 }
 
-// future returns the installments of later months, the nearest first.
+// future returns the installments of later months, the nearest first. What is in a closed
+// month no longer changes.
 func future(plan []Transaction, current calendar.Month) []Transaction {
 	ahead := make([]Transaction, 0, len(plan))
 	for index := range plan {
-		if plan[index].Date.Month().Compare(current) > 0 {
+		if !plan[index].Archived && plan[index].Date.Month().Compare(current) > 0 {
 			ahead = append(ahead, plan[index])
 		}
 	}
