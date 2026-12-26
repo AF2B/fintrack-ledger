@@ -46,7 +46,7 @@ ORDER BY month DESC`
 	selectBalance = `
 SELECT coalesce(sum(CASE direction WHEN $3 THEN amount_cents ELSE -amount_cents END), 0)::bigint
 FROM transactions
-WHERE owner_id = $1 AND occurred_on < $2`
+WHERE owner_id = $1 AND (occurred_on < $2 OR NOT ` + ofMonths + `)`
 
 	insertTransaction = `
 INSERT INTO transactions (
@@ -146,8 +146,9 @@ func (s *Store) MonthRange(
 	return transactions, nil
 }
 
-// BalanceBefore returns what is left of everything recorded before a month, with
-// the imported files.
+// BalanceBefore returns what is left of everything recorded before a month and of
+// every imported file. An imported entry is in no month, whatever its day is: left
+// out here, it would only count when the month turns.
 func (s *Store) BalanceBefore(
 	ctx context.Context,
 	owner ledger.OwnerID,

@@ -57,6 +57,21 @@ func TestForecastCountsWhatIsAlreadyKnown(t *testing.T) {
 	require.Zero(t, person.another().forecast().Months[0].Accumulated)
 }
 
+// An imported file is history: it is in the balance that the forecast starts from,
+// whatever its days are.
+func TestForecastStartsWithEveryImportedEntry(t *testing.T) {
+	person := newPerson(t)
+	person.upload(http.StatusNoContent, map[string][]byte{
+		"banco.csv": []byte("Data;Descrição;Entrada;Saída\n31/03/2026;a;10,00;\n10/04/2026;b;1000,00;\n20/05/2026;c;;1,00\n"),
+	})
+	person.call(http.MethodPost, "/transactions", entry("d", "outro", "saida", 500, today), http.StatusCreated)
+
+	forecast := person.forecast()
+
+	require.Equal(t, 100900, forecast.Starting)
+	require.Equal(t, 100400, forecast.Months[0].Accumulated)
+}
+
 // A person who deleted or changed the entry of the month did it on purpose.
 func TestForecastDoesNotExpectAnAppliedEntryAgain(t *testing.T) {
 	person := newPerson(t)
