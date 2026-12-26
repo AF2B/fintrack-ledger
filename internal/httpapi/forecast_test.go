@@ -75,6 +75,25 @@ func TestForecastDoesNotExpectAnAppliedEntryAgain(t *testing.T) {
 	require.Equal(t, 10500, forecast.Months[1].Summary.Expense)
 }
 
+// After everything is cleared, nothing was applied to the month anymore. What is in
+// a closed month was, and stays.
+func TestForecastExpectsARecurringEntryAgainAfterTheClearing(t *testing.T) {
+	person := newPerson(t)
+	person.call(http.MethodPost, "/recurring", recurringEntry("Aluguel", 30000, 20), http.StatusCreated)
+	person.apply("/recurring", "2026-03")
+	person.call(http.MethodPost, "/months/2026-03/close", nil, http.StatusNoContent)
+	before := person.forecast()
+	person.apply("/recurring", "2026-04")
+	person.apply("/recurring", "2026-05")
+
+	person.call(http.MethodDelete, "/transactions", nil, http.StatusNoContent)
+
+	require.Equal(t, before, person.forecast())
+	require.Equal(t, 30000, person.forecast().Months[0].Summary.Expense)
+	listed := read[[]recurringBody](t, person.call(http.MethodGet, "/recurring", nil, http.StatusOK))
+	require.Equal(t, "2026-03", listed[0].LastMonth)
+}
+
 func TestUpcomingExpenses(t *testing.T) {
 	person := newPerson(t)
 	upcoming := func() upcomingBody {

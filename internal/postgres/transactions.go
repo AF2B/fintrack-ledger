@@ -95,6 +95,14 @@ WHERE owner_id = $1 AND deleted_at < now() - make_interval(secs => $2)`
 	forgetAllDeleted = `DELETE FROM deleted_transactions WHERE owner_id = $1`
 
 	deleteTransactions = `DELETE FROM transactions WHERE owner_id = $1 AND archive_id IS NULL`
+
+	// resetRecurring keeps only the months that are archived.
+	resetRecurring = `
+UPDATE recurring_entries AS recurring
+SET last_month = (
+    SELECT max(recurring_month) FROM transactions WHERE owner_id = $1 AND recurring_id = recurring.id
+)
+WHERE owner_id = $1 AND last_month IS NOT NULL`
 )
 
 // defaultMonthCapacity is how many entries most months fit in: two for each day. It
@@ -357,13 +365,17 @@ func (s *Store) RestoreTransactions(
 	return nil
 }
 
-// Clear removes every entry of the owner that is not archived.
+// Clear removes every entry of the owner that is not archived. The recurring ones
+// that were among them may be applied, and are expected, again.
 func (s *Store) Clear(ctx context.Context, owner ledger.OwnerID) error {
 	err := s.write(ctx, owner, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, forgetAllDeleted, uuid.UUID(owner)); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, deleteTransactions, uuid.UUID(owner))
+		if _, err := tx.Exec(ctx, deleteTransactions, uuid.UUID(owner)); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, resetRecurring, uuid.UUID(owner))
 		return err
 	})
 	if err != nil {
