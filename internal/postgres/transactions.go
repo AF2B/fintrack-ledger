@@ -50,9 +50,12 @@ WHERE owner_id = $1 AND ` + ofMonths + `
 ORDER BY month DESC`
 
 	selectBalance = `
-SELECT coalesce(sum(CASE direction WHEN $3 THEN amount_cents ELSE -amount_cents END), 0)::bigint
-FROM transactions
-WHERE owner_id = $1 AND (occurred_on < $2 OR NOT ` + ofMonths + `)`
+SELECT (
+    (SELECT coalesce(sum(CASE direction WHEN $3 THEN amount_cents ELSE -amount_cents END), 0)
+     FROM transactions
+     WHERE owner_id = $1 AND (occurred_on < $2 OR NOT ` + ofMonths + `))
+    + (SELECT coalesce(sum(initial_cents), 0) FROM accounts WHERE owner_id = $1)
+)::bigint`
 
 	insertTransaction = `
 INSERT INTO transactions (
@@ -184,8 +187,9 @@ func (s *Store) Search(
 	return nil
 }
 
-// BalanceBefore returns what is left of everything recorded before a month and of
-// every imported file. An imported entry is in no month, whatever its day is: left
+// BalanceBefore returns what the accounts started with, and what is left of everything
+// recorded before a month and of every imported file. The accounts that were removed
+// count too: their entries stay. An imported entry is in no month, whatever its day is: left
 // out here, it would only count when the month turns.
 func (s *Store) BalanceBefore(
 	ctx context.Context,
