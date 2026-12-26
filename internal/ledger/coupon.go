@@ -22,6 +22,9 @@ const (
 	quantityScale = 10_000
 )
 
+// ErrInvalidAccessKey reports a text that is not the access key of a coupon.
+var ErrInvalidAccessKey = errors.New("invalid access key")
+
 var accessKeyPattern = regexp.MustCompile(`^[0-9A-Z]{44}$`)
 
 // Quantity is how much was bought, in ten-thousandths of the unit.
@@ -62,6 +65,15 @@ type CouponMatch struct {
 	// Similar are the open expenses of the same amount, on a day close to the
 	// purchase, that have no coupon.
 	Similar []Transaction `json:"similar"`
+}
+
+// ParseAccessKey accepts the 44 characters of an access key. The error is
+// [ErrInvalidAccessKey] for any other text.
+func ParseAccessKey(text string) (string, error) {
+	if !accessKeyPattern.MatchString(text) {
+		return "", ErrInvalidAccessKey
+	}
+	return text, nil
 }
 
 // Check returns an error that joins one [FieldError] per invalid field or item.
