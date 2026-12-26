@@ -1,6 +1,7 @@
 package ledger_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -70,6 +71,29 @@ func TestOpenPlans(t *testing.T) {
 	long := ledger.OpenPlans(plan(t, 120000, "2026-04-10", 12), date(t, "2026-04-15"))
 	require.Equal(t, money.Cents(110000), long.Committed)
 	require.Equal(t, money.Cents(30000), long.CommittedSoon)
+}
+
+// A deleted installment is not a paid one.
+func TestADeletedInstallmentIsNotPaid(t *testing.T) {
+	members := plan(t, 100000, "2026-02-10", 10)
+	without := func(numbers ...int) ledger.Plan {
+		kept := make([]ledger.Transaction, 0, len(members))
+		for index := range members {
+			if !slices.Contains(numbers, members[index].Installment.Number) {
+				kept = append(kept, members[index])
+			}
+		}
+		return ledger.OpenPlans(kept, date(t, "2026-04-15")).Plans[0]
+	}
+
+	require.Equal(t, 3, without().PaidCount)
+	require.Equal(t, 3, without(10).PaidCount)
+	require.Equal(t, 6, without(10).RemainingCount)
+	require.Equal(t, 3, without(5, 7).PaidCount)
+	require.Equal(t, 3, without(1).PaidCount, "one from the past was paid before it was deleted")
+
+	members[9].Date = date(t, "2026-04-01")
+	require.Equal(t, 4, without(8).PaidCount, "the last one was paid before the others")
 }
 
 func TestSettle(t *testing.T) {
