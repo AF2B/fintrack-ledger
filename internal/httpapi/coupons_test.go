@@ -72,6 +72,7 @@ func TestRefusedCoupon(t *testing.T) {
 	content["items"] = []object{}
 	person.call(http.MethodPut, couponOf(person.purchase()), content, http.StatusUnprocessableEntity)
 	person.call(http.MethodGet, "/transactions/coupon-matches?total_cents=x&date=x", nil, http.StatusBadRequest)
+	person.call(http.MethodGet, "/transactions/coupon-matches?total_cents=1&date=2026-04-15&key=%00", nil, http.StatusBadRequest)
 }
 
 func TestCouponFindsItsEntry(t *testing.T) {

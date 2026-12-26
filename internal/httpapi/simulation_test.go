@@ -68,10 +68,10 @@ func TestSimulationRefusesWhatItDoesNotKnow(t *testing.T) {
 		{"another field", map[string]any{"months": 1, "x": 1}, http.StatusBadRequest},
 		{"recurring entry", map[string]any{
 			"months": 1, "recurring": []any{map[string]any{"id": unknown, "amount_cents": 0, "from": "2026-05"}},
-		}, http.StatusNotFound},
+		}, http.StatusUnprocessableEntity},
 		{"plan", map[string]any{
 			"months": 6, "settlements": []any{map[string]any{"plan_id": unknown, "amount_cents": 1}},
-		}, http.StatusConflict},
+		}, http.StatusUnprocessableEntity},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(*testing.T) {

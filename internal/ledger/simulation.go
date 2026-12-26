@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 
@@ -68,8 +69,9 @@ type Known struct {
 //   - known: what the owner has
 //   - scenario: already checked, see [Scenario.Check]
 //
-// The error is [ErrNotFound] when the scenario refers to something that the owner does
-// not have, or [ErrNothingAhead] when it settles a plan without installments ahead.
+// The error joins one [FieldError] per change that no longer applies, such as
+// "recurring[0]": the owner does not have what it refers to, or the plan that it settles
+// has no installment ahead.
 func Simulate(
 	today calendar.Date,
 	known *Known,
@@ -120,32 +122,26 @@ func UsualLiving(spent map[calendar.Month]money.Cents, current calendar.Month) m
 	return sum / months
 }
 
+// checkLinks joins one [FieldError] per change that refers to something the owner does
+// not have, or that settles a plan without installments ahead.
 func (k *Known) checkLinks(scenario *Scenario, current calendar.Month) error {
-	for index := range scenario.Purchases {
-		id := scenario.Purchases[index].Account
-		if id != uuid.Nil && !slices.ContainsFunc(k.Accounts, func(account AccountBalance) bool {
-			return account.ID == id
-		}) {
-			return ErrNotFound
-		}
-	}
-	for index := range scenario.Recurring {
-		id := scenario.Recurring[index].ID
-		if !slices.ContainsFunc(k.Recurring, func(known Recurring) bool { //nolint:gocritic // signature of slices
-			return known.ID == id
-		}) {
-			return ErrNotFound
-		}
-	}
-	for index := range scenario.Settlements {
-		settlement := &scenario.Settlements[index]
-		if !slices.ContainsFunc(k.Transactions, func(entry Transaction) bool { //nolint:gocritic // signature of slices
-			return settlement.pays(&entry, current)
-		}) {
-			return ErrNothingAhead
-		}
-	}
-	return nil
+	return errors.Join(
+		checkItems("purchases", scenario.Purchases, func(item *Purchase) bool {
+			return item.Account == uuid.Nil || slices.ContainsFunc(k.Accounts, func(account AccountBalance) bool {
+				return account.ID == item.Account
+			})
+		}),
+		checkItems("recurring", scenario.Recurring, func(item *RecurringChange) bool {
+			return slices.ContainsFunc(k.Recurring, func(known Recurring) bool { //nolint:gocritic // signature of slices
+				return known.ID == item.ID
+			})
+		}),
+		checkItems("settlements", scenario.Settlements, func(item *PlanSettlement) bool {
+			return slices.ContainsFunc(k.Transactions, func(entry Transaction) bool { //nolint:gocritic // signature of slices
+				return item.pays(&entry, current)
+			})
+		}),
+	)
 }
 
 // outlook adds up the months of a scenario.

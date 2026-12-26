@@ -84,12 +84,13 @@ func (a *api) handleDeleteCoupon(w http.ResponseWriter, r *http.Request, owner l
 }
 
 func (a *api) handleCouponMatches(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
+	key, keyErr := parseQuery(r, keyQuery, ledger.ParseAccessKey)
 	total, totalErr := parseQuery(r, totalQuery, strconv.Atoi)
 	date, dateErr := parseQuery(r, dateQuery, calendar.ParseDate)
-	if err := errors.Join(totalErr, dateErr); err != nil {
+	if err := errors.Join(keyErr, totalErr, dateErr); err != nil {
 		return err
 	}
-	match, err := a.store.MatchCoupon(r.Context(), owner, r.URL.Query().Get(keyQuery), money.Cents(total), date)
+	match, err := a.store.MatchCoupon(r.Context(), owner, key, money.Cents(total), date)
 	if err != nil {
 		return err
 	}

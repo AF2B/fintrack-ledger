@@ -133,23 +133,24 @@ func TestAScenarioRefersToWhatExists(t *testing.T) {
 	tests := []struct {
 		name     string
 		scenario ledger.Scenario
-		want     error
+		want     string
 	}{
 		{"account", ledger.Scenario{
 			Purchases: []ledger.Purchase{{Amount: 1, Installments: 1, Date: today, Account: uuid.New()}},
-		}, ledger.ErrNotFound},
+		}, "purchases[0]"},
 		{"recurring entry", ledger.Scenario{
 			Recurring: []ledger.RecurringChange{{ID: uuid.New(), From: today.Month()}},
-		}, ledger.ErrNotFound},
+		}, "recurring[0]"},
 		{"plan", ledger.Scenario{
 			Settlements: []ledger.PlanSettlement{{PlanID: uuid.New(), Amount: 1}},
-		}, ledger.ErrNothingAhead},
+		}, "settlements[0]"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			test.scenario.Months = 1
 			_, err := ledger.Simulate(today, known, &test.scenario)
-			require.ErrorIs(t, err, test.want)
+			require.ErrorIs(t, err, ledger.ErrInvalid)
+			require.Equal(t, []string{test.want}, ledger.InvalidFields(err))
 		})
 	}
 }
