@@ -50,6 +50,33 @@ func TestReadFilesOfOthers(t *testing.T) {
 				{"2026-04-02", "Estorno", "outro", "20,00", ""},
 			},
 		},
+		"credit card with its number": {
+			"Data de Compra;Nome no Cartão;Final do Cartão;Categoria;Descrição;Parcela;Valor (em US$);Valor (em R$)\n" +
+				"01/04/2026;PESSOA;1234;Supermercados;Mercado;Única;15.10;80.50\n" +
+				"02/04/2026;PESSOA;1234;Outros;Pagamento;Única;0;-300.00\n" +
+				"03/04/2026;PESSOA;1234;Outros;Anuidade isenta;Única;0;0.00\n",
+			[]line{
+				{"2026-04-01", "Mercado", "mercado", "-80,50", ""},
+				{"2026-04-02", "Pagamento", "outro", "300,00", ""},
+			},
+		},
+		"digital wallet": {
+			"INITIAL_BALANCE;CREDITS;DEBITS;FINAL_BALANCE\n10,00;100,00;-50,00;60,00\n\n" +
+				"RELEASE_DATE;TRANSACTION_TYPE;REFERENCE_ID;TRANSACTION_NET_AMOUNT;PARTIAL_BALANCE\n" +
+				"01-04-2026;Pix recebido;1;100,00;110,00\n02-04-2026;Pix enviado;2;-50,00;60,00\n",
+			[]line{
+				{"2026-04-01", "Pix recebido", "outro", "100,00", ""},
+				{"2026-04-02", "Pix enviado", "outro", "-50,00", ""},
+			},
+		},
+		"balance that is invested": {
+			"data;lançamento;valor\n01/04/2026;PIX;-50,00\n01/04/2026;SALDO APLIC AUT MAIS;30,00\n",
+			[]line{{"2026-04-01", "PIX", "outro", "-50,00", ""}},
+		},
+		"sum with another word": {
+			"Data;Descrição;Categoria;Valor\n01/04/2026;Pão;Outro;5,00\n;Soma;;5,00\nTotais;;;5,00\n",
+			[]line{{"2026-04-01", "Pão", "outro", "-5,00", ""}},
+		},
 		"credit and debit": {
 			"Extrato de conta corrente\nPeríodo: abril\n\nData;Histórico;Docto.;Crédito (R$);Débito (R$);Saldo (R$)\n" +
 				"31/03/2026;SALDO ANTERIOR;;;;100,00\n01/04/2026;PIX RECEBIDO;1;50,00;;150,00\n" +

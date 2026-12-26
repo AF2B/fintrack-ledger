@@ -33,14 +33,15 @@ var columnNames = [columnCount][]string{
 	dateColumn: {
 		"data", "date", "dia", "dt", "data lancamento", "data do lancamento", "data de lancamento",
 		"data mov", "data movimento", "data movimentacao", "data da movimentacao", "data do movimento",
-		"data transacao", "data da transacao", "data compra", "data da compra", "data operacao",
+		"data transacao", "data da transacao", "data compra", "data da compra", "data de compra", "data operacao",
 		"data da operacao", "data pagamento", "data do pagamento", "data de pagamento", "data hora",
 		"data e hora", "transaction date", "posted date", "vencimento", "data vencimento", "data de vencimento",
+		"release date",
 	},
 	descriptionColumn: {
 		"descricao", "description", "title", "titulo", "historico", "lancamento", "lancamentos",
 		"estabelecimento", "nome", "item", "memo", "detalhes", "detalhe", "movimentacao", "transacao",
-		"favorecido", "merchant", "payee", "name", "referencia",
+		"favorecido", "merchant", "payee", "name", "referencia", "transaction type",
 	},
 	categoryColumn: {
 		"categoria", "category", "categorias", "grupo", "classificacao", "categoria da despesa",
@@ -54,7 +55,7 @@ var columnNames = [columnCount][]string{
 	amountColumn: {
 		"valor", "amount", "value", "valor r", "valor em r", "valor em reais", "valor brl", "valor total",
 		"valor final", "valor pago", "valor da compra", "valor da transacao", "quantia", "montante", "total",
-		"preco", "price",
+		"preco", "price", "transaction net amount",
 	},
 	creditColumn: {
 		"entrada", "entradas", "credito", "creditos", "receita", "receitas", "valor credito",
@@ -115,8 +116,11 @@ var categoryWords = wordsOf(map[string][]string{
 var balanceWords = wordsOf(map[bool][]string{true: {
 	"saldo", "saldo anterior", "saldo inicial", "saldo final", "saldo atual", "saldo do dia", "saldo dia",
 	"saldo parcial", "saldo em conta", "saldo disponivel", "saldo bloqueado", "saldo total",
-	"saldo total disponivel dia", "s a l d o",
+	"saldo total disponivel dia", "saldo aplic aut mais", "saldo da conta", "s a l d o",
 }})
+
+// totalWords begin the line that sums the others.
+var totalWords = [...]string{"total", "totais", "soma"}
 
 // wordsOf turns the lists above, which are easy to read, into a search by word.
 func wordsOf[T comparable](lists map[T][]string) map[string]T {
