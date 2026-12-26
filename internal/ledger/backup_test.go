@@ -38,6 +38,11 @@ func TestBackupRefusesBrokenItems(t *testing.T) {
 				b.Transactions[0].Installment = &ledger.Installment{PlanID: other, Number: 3, Count: 2}
 			}, "transactions[0]",
 		},
+		"installments that the database cannot count": {
+			func(b *ledger.Backup) {
+				b.Transactions[0].Installment = &ledger.Installment{PlanID: other, Number: 1, Count: 3_000_000_000}
+			}, "transactions[0]",
+		},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
