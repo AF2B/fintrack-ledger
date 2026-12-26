@@ -68,6 +68,22 @@ func (a AccountInput) Normalized() (AccountInput, error) {
 	return a, nil
 }
 
+// AccountsByName tells which account a name means, in lower case. A person who removes
+// an account can create it again with the same name: the current one then wins.
+func AccountsByName(accounts []AccountBalance) map[string]uuid.UUID {
+	byName := make(map[string]uuid.UUID, len(accounts))
+	for _, isRemoved := range [...]bool{false, true} {
+		for index := range accounts {
+			known := &accounts[index].Account
+			name := strings.ToLower(known.Name)
+			if _, taken := byName[name]; !taken && known.Removed == isRemoved {
+				byName[name] = known.ID
+			}
+		}
+	}
+	return byName
+}
+
 // MayBeSameAccount tells whether two entries that are otherwise equal can be the same
 // one. Without an account on one of the sides, nothing tells them apart.
 //

@@ -40,7 +40,7 @@ func (a *api) batchRoutes(mux *http.ServeMux) {
 // handleReview reads files and records nothing: the person chooses which entries
 // to send to [api.handleBatch].
 func (a *api) handleReview(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
-	files, err := a.readFiles(r, owner)
+	files, accounts, err := a.readFiles(r, owner)
 	if err != nil {
 		return err
 	}
@@ -52,7 +52,7 @@ func (a *api) handleReview(w http.ResponseWriter, r *http.Request, owner ledger.
 	if err != nil {
 		return err
 	}
-	entries := ledger.ReviewFiles(files, stored)
+	entries := ledger.ReviewFiles(files, stored, accounts)
 	for index := range entries {
 		if entries[index].Account == uuid.Nil {
 			entries[index].Unknown = sheet.UnknownAccount(entries[index].Note)

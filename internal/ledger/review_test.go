@@ -34,7 +34,7 @@ func TestReviewFindsWhatIsRepeated(t *testing.T) {
 		spent(t, "Café", 500, april),
 	}}
 
-	reviewed := ledger.ReviewFiles([]ledger.ImportedFile{first, second}, stored)
+	reviewed := ledger.ReviewFiles([]ledger.ImportedFile{first, second}, stored, nil)
 
 	type line struct {
 		description, repeats string
@@ -64,6 +64,7 @@ func TestReviewTellsIncomeFromExpense(t *testing.T) {
 	reviewed := ledger.ReviewFiles(
 		[]ledger.ImportedFile{{Entries: []ledger.Entry{refund}}},
 		[]ledger.Transaction{{Entry: spent(t, "Loja", 500, "2026-04-10")}},
+		nil,
 	)
 
 	require.Empty(t, reviewed[0].Repeats)
@@ -86,13 +87,13 @@ func FuzzReviewedAgainEverythingIsRepeated(f *testing.F) {
 			total += entry.Amount
 		}
 
-		alone := ledger.ReviewFiles([]ledger.ImportedFile{file}, nil)
+		alone := ledger.ReviewFiles([]ledger.ImportedFile{file}, nil, nil)
 		for index := range alone {
 			require.Empty(t, alone[index].Repeats, "a file never repeats itself")
 			total -= alone[index].Amount
 		}
 		require.Zero(t, total)
-		repeated := ledger.ReviewFiles([]ledger.ImportedFile{file}, stored)
+		repeated := ledger.ReviewFiles([]ledger.ImportedFile{file}, stored, nil)
 		for index := range repeated {
 			require.NotEmpty(t, repeated[index].Repeats)
 		}
@@ -126,7 +127,7 @@ func TestEntriesOfDifferentAccountsAreNotTheSame(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			files := []ledger.ImportedFile{{Name: "a.csv", Entries: []ledger.Entry{in(test.file).Entry}}}
-			reviewed := ledger.ReviewFiles(files, []ledger.Transaction{in(test.stored)})
+			reviewed := ledger.ReviewFiles(files, []ledger.Transaction{in(test.stored)}, nil)
 			require.Equal(t, test.repeats, reviewed[0].Repeats)
 		})
 	}
