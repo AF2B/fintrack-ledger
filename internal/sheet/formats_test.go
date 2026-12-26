@@ -61,6 +61,14 @@ func TestReadFilesOfOthers(t *testing.T) {
 				{"2026-04-03", "TARIFA", "outro", "-5,00", ""},
 			},
 		},
+		"lines that moved no money": {
+			"Data;Histórico;Valor\n01/04/2026;Tarifa isenta;0,00\n02/04/2026;Mercado;-10,00\n",
+			[]line{{"2026-04-02", "Mercado", "outro", "-10,00", ""}},
+		},
+		"credit and debit that moved no money": {
+			"Data;Histórico;Crédito;Débito\n01/04/2026;Tarifa isenta;0,00;0,00\n02/04/2026;Mercado;;10,00\n",
+			[]line{{"2026-04-02", "Mercado", "outro", "-10,00", ""}},
+		},
 		"direction in one letter": {
 			"Data;Lançamento;Valor;D/C\n01/04/2026;Compra;10,00;D\n02/04/2026;Depósito;20,00;C\n",
 			[]line{
