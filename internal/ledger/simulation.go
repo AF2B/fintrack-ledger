@@ -198,10 +198,20 @@ func (k *Known) entriesOf(
 	}
 	if month == today.Month() {
 		for _, settlement := range scenario.Settlements {
-			entries = append(entries, expected(flow.Expense, settlement.Amount))
+			entries = append(entries, expected(k.directionOf(&settlement, month), settlement.Amount))
 		}
 	}
 	return entries
+}
+
+// directionOf tells whether the plan is to pay or to receive.
+func (k *Known) directionOf(settlement *PlanSettlement, current calendar.Month) flow.Direction {
+	for index := range k.Transactions {
+		if settlement.pays(&k.Transactions[index], current) {
+			return k.Transactions[index].Direction
+		}
+	}
+	return flow.Expense
 }
 
 func expected(direction flow.Direction, amount money.Cents) ExpectedEntry {

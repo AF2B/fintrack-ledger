@@ -59,7 +59,7 @@ type RecurringChange struct {
 	From   calendar.Month `json:"from"`
 }
 
-// PlanSettlement pays today what is left of an installment plan.
+// PlanSettlement pays, or receives, today what is left of an installment plan.
 type PlanSettlement struct {
 	PlanID uuid.UUID `json:"plan_id"`
 	// Amount is what is asked for it, which may have a discount.

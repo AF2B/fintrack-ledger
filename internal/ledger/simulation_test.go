@@ -65,6 +65,21 @@ func TestEachChangeOfAScenarioMovesTheBalance(t *testing.T) {
 	}
 }
 
+func TestASettledSaleIsMoneyThatComesIn(t *testing.T) {
+	today := day(t, "2026-04-10")
+	known := household(t, today)
+	for index := range known.Transactions {
+		known.Transactions[index].Direction = flow.Income
+	}
+	settlement := ledger.PlanSettlement{PlanID: known.Transactions[1].Installment.PlanID, Amount: 15}
+
+	simulation, err := ledger.Simulate(today, known, &ledger.Scenario{
+		Months: 4, Settlements: []ledger.PlanSettlement{settlement},
+	})
+	require.NoError(t, err)
+	require.Equal(t, money.Cents(15), simulation.Changed.Months[0].Summary.Income-simulation.Current.Months[0].Summary.Income)
+}
+
 func TestASimulationTellsWhenTheMoneyEnds(t *testing.T) {
 	today := day(t, "2026-04-10")
 	known := &ledger.Known{Starting: 250}
