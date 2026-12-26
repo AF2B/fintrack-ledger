@@ -32,7 +32,7 @@ func TestStatementsOfACard(t *testing.T) {
 		ClosesOn: date(t, "2026-03-25"), DueOn: date(t, "2026-04-05"), Closed: true,
 	}, statements[0])
 	require.Equal(t, ledger.Statement{
-		ClosesOn: date(t, "2026-04-25"), DueOn: date(t, "2026-05-05"), Count: 1, Amount: 100, Closed: true, Remaining: 100,
+		ClosesOn: date(t, "2026-04-25"), DueOn: date(t, "2026-05-05"), Count: 1, Amount: 100, Closed: true, Remaining: 100, Payable: 100,
 	}, statements[1])
 	require.Equal(t, ledger.Statement{
 		ClosesOn: date(t, "2026-05-25"), DueOn: date(t, "2026-06-05"), Count: 2, Amount: -10,
@@ -59,6 +59,9 @@ func TestPaymentsCoverTheOldestStatementFirst(t *testing.T) {
 			covered := paid + scheduled
 			require.Equal(t, max(oldest-covered, 0), first.Carried)
 			require.Zero(t, second.Carried)
+			require.Equal(t, max(oldest+older-covered, 0), first.Payable, "paid %d, scheduled %d", paid, scheduled)
+			require.Equal(t, second.Remaining, second.Payable)
+			require.Zero(t, statements[2].Payable, "the open one is not due yet")
 			require.Equal(t, max(oldest+older-covered, 0), first.Remaining+first.Carried, "paid %d, scheduled %d", paid, scheduled)
 			require.Equal(t, max(oldest+older+newer-covered, 0), first.Remaining+first.Carried+second.Remaining, "paid %d, scheduled %d", paid, scheduled)
 			require.Equal(t, max(min(older, oldest+older-paid), 0), first.Remaining+first.Scheduled, "what is scheduled is still owed")

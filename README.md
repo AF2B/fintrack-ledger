@@ -115,7 +115,7 @@ leaves doubt goes to Outro.
 | `GET /transactions/coupon-matches` | the entry that already has the coupon of a `key`, and the expenses it may be: the same `total_cents`, up to 3 days from the `date` |
 | `GET /transactions/prices` | prices of the last 12 months: first, latest and cheapest store of each product, and what the same basket cost before and costs now |
 | `/accounts`, `POST /transactions/account` | where the money is, with what each account has today; moves several entries to one |
-| `GET /accounts/{id}/statements` | statements of a credit card: two closed, with what is left to pay and what is already scheduled, plus what is owed from before them, the open one and the next three |
+| `GET /accounts/{id}/statements` | statements of a credit card: two closed, with what is left to pay and what is already scheduled, plus what is owed from before them and the total to pay, the open one and the next three |
 | `GET /accounts/{id}/statements/{day}` | what is in the statement that closes on that day, the newest 200, with the totals of all of it |
 | `/transfers` | money that moves between two accounts: neither income nor expense. `GET` lists the latest 100, and `PUT` corrects one |
 | `/categories` | built-in and custom categories |

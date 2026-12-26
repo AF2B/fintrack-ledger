@@ -41,6 +41,8 @@ type Statement struct {
 	// Carried is what is still owed from before the first statement of the list,
 	// which has it: a payment covers it before anything else.
 	Carried money.Cents `json:"carried_cents"`
+	// Payable is what settles the statement: Remaining and Carried together.
+	Payable money.Cents `json:"payable_cents"`
 }
 
 // Statements lists the last closed statements, the open one and the next ones.
@@ -124,9 +126,11 @@ func shareDebt(
 		amount := max(statement.Amount, 0)
 		statement.Remaining = min(max(debt-scheduled, 0), amount)
 		statement.Scheduled = min(max(debt, 0), amount) - statement.Remaining
+		statement.Payable = statement.Remaining
 		debt -= statement.Amount
 	}
 	closed[0].Carried = max(debt-scheduled, 0)
+	closed[0].Payable += closed[0].Carried
 }
 
 // Window returns the months that have every entry of [Card.Statements].
