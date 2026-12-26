@@ -43,6 +43,7 @@ type TransactionStore interface {
 
 func (a *api) transactionRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /months", a.owned(a.handleMonths))
+	mux.HandleFunc("GET /months/{month}/changes", a.owned(a.handleChanges))
 	mux.HandleFunc("GET /transactions", a.owned(a.handleMonth))
 	mux.HandleFunc("GET /transactions/search", a.owned(a.handleSearch))
 	mux.HandleFunc("POST /transactions", a.owned(a.handleCreate))
@@ -81,6 +82,24 @@ func (a *api) handleMonth(w http.ResponseWriter, r *http.Request, owner ledger.O
 		return err
 	}
 	a.writeJSON(w, r, http.StatusOK, ledger.ViewMonth(month, transactions, filter))
+	return nil
+}
+
+// handleChanges compares the expenses of a month with the ones of the month before.
+func (a *api) handleChanges(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
+	month, err := calendar.ParseMonth(r.PathValue(monthParameter))
+	if err != nil {
+		return ledger.ErrNotFound
+	}
+	current, err := a.store.Month(r.Context(), owner, month)
+	if err != nil {
+		return err
+	}
+	previous, err := a.store.Month(r.Context(), owner, month.AddMonths(-1))
+	if err != nil {
+		return err
+	}
+	a.writeJSON(w, r, http.StatusOK, ledger.CompareMonths(month, current, previous, a.today()))
 	return nil
 }
 
