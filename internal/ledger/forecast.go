@@ -54,12 +54,30 @@ func NewForecast(
 	transactions []Transaction,
 	recurring []Recurring,
 ) Forecast {
-	forecast := Forecast{Starting: starting, Months: make([]ForecastMonth, 0, ForecastMonths)}
 	byMonth := groupByMonth(transactions)
+	return addUp(starting, first, ForecastMonths, func(month calendar.Month) []ExpectedEntry {
+		return entriesOf(month, byMonth[month], recurring)
+	})
+}
+
+// addUp accumulates the balance of consecutive months.
+//
+// Parameters:
+//   - starting: balance of everything before the first month
+//   - first: first month
+//   - months: how many months
+//   - entriesOf: everything that a month has
+func addUp(
+	starting money.Cents,
+	first calendar.Month,
+	months int,
+	entriesOf func(month calendar.Month) []ExpectedEntry,
+) Forecast {
+	forecast := Forecast{Starting: starting, Months: make([]ForecastMonth, 0, months)}
 	accumulated := starting
-	for ahead := range ForecastMonths {
+	for ahead := range months {
 		month := first.AddMonths(ahead)
-		summary := sumEntries(entriesOf(month, byMonth[month], recurring))
+		summary := sumEntries(entriesOf(month))
 		accumulated += summary.Balance
 		forecast.Months = append(forecast.Months, ForecastMonth{
 			Month: month, Summary: summary, Accumulated: accumulated,
@@ -179,35 +197,48 @@ func identityOf(entry Entry) Entry { //nolint:gocritic // the copy is what it ch
 	return entry
 }
 
-// entriesOf returns what a month has, and the recurring entries that it does not
-// have yet. A closed month receives nothing else.
+// entriesOf returns what a month has, and what is missing from it.
 func entriesOf(
 	month calendar.Month,
 	recorded []Transaction,
 	recurring []Recurring,
 ) []ExpectedEntry {
 	entries := make([]ExpectedEntry, 0, len(recorded)+len(recurring))
+	for index := range recorded {
+		entries = append(entries, ExpectedEntry{Entry: recorded[index].Entry, Recorded: true})
+	}
+	for _, missing := range missingFrom(month, recorded, recurring) {
+		entries = append(entries, ExpectedEntry{Entry: *missing.In(month)})
+	}
+	return entries
+}
+
+// missingFrom returns the recurring entries that a month does not have yet. A closed
+// month receives nothing else.
+func missingFrom(
+	month calendar.Month,
+	recorded []Transaction,
+	recurring []Recurring,
+) []*Recurring {
+	if slices.ContainsFunc(recorded, isArchived) {
+		return nil
+	}
 	known := make(map[Entry][]uuid.UUID, len(recorded))
 	for index := range recorded {
-		entry := recorded[index].Entry
-		entries = append(entries, ExpectedEntry{Entry: entry, Recorded: true})
-		identity := identityOf(entry)
-		known[identity] = append(known[identity], entry.Account)
+		identity := identityOf(recorded[index].Entry)
+		known[identity] = append(known[identity], recorded[index].Account)
 	}
-	if slices.ContainsFunc(recorded, isArchived) {
-		return entries
-	}
+	missing := make([]*Recurring, 0, len(recurring))
 	for index := range recurring {
 		entry := *recurring[index].In(month)
 		exists := slices.ContainsFunc(known[identityOf(entry)], func(account uuid.UUID) bool {
 			return MayBeSameAccount(account, entry.Account)
 		})
-		if exists || !recurring[index].isExpectedIn(month) {
-			continue
+		if !exists && recurring[index].isExpectedIn(month) {
+			missing = append(missing, &recurring[index])
 		}
-		entries = append(entries, ExpectedEntry{Entry: entry})
 	}
-	return entries
+	return missing
 }
 
 // isExpectedIn tells whether the month is still to receive the entry. Once applied, what
