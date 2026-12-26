@@ -25,7 +25,6 @@ const (
 )
 
 const (
-	totalWord = "total"
 	// namelessEntry describes the entry of a file that has no description at all.
 	namelessEntry = "Lançamento"
 	// unknownCategoryNote keeps the category that the owner does not have.
@@ -156,7 +155,7 @@ func (r *reader) isEntry(row *table.Row) bool {
 		return false
 	case r.isTotal(row):
 		return false
-	case r.has(categoryColumn):
+	case r.has(categoryColumn) && r.signs != byCard:
 		return true // typed by a person: anything that is missing is a mistake
 	default:
 		return r.movesMoney(row) && !balanceWords[table.Fold(description)]
@@ -180,8 +179,11 @@ func (r *reader) isTotal(row *table.Row) bool {
 	if _, valid := r.dates.Parse(r.cell(row, dateColumn)); valid {
 		return false
 	}
-	return strings.HasPrefix(table.Fold(r.cell(row, dateColumn).Text), totalWord) ||
-		strings.HasPrefix(table.Fold(r.cell(row, descriptionColumn).Text), totalWord)
+	date := table.Fold(r.cell(row, dateColumn).Text)
+	description := table.Fold(r.cell(row, descriptionColumn).Text)
+	return slices.ContainsFunc(totalWords[:], func(word string) bool {
+		return strings.HasPrefix(date, word) || strings.HasPrefix(description, word)
+	})
 }
 
 // readEntry leaves in zero what it cannot read: the rules of the entry then

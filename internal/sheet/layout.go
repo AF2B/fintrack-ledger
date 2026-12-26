@@ -16,6 +16,13 @@ const maxHeaderSearch = 40
 // them together.
 const cardColumns = "date title amount"
 
+// cardNumberColumn is where a statement keeps the last digits of the card.
+const cardNumberColumn = "final do cartao"
+
+// foreignMark is in the name of a column in dollars, which some cards write next
+// to the one in reais.
+const foreignMark = "US$"
+
 // absent is the position of a column that the file does not have.
 const absent = -1
 
@@ -64,6 +71,9 @@ func findLayout(sheet *table.Sheet) (*layout, bool) {
 func (l *layout) readHeader() bool {
 	folded := make([]string, len(l.header.Cells))
 	for position, cell := range l.header.Cells {
+		if strings.Contains(cell.Text, foreignMark) {
+			continue // no name: nothing finds it
+		}
 		folded[position] = table.Fold(cell.Text)
 	}
 	for wanted, names := range columnNames {
@@ -118,7 +128,10 @@ func (l *layout) saysDirection() bool {
 // isCard recognizes the statement of a card by the names of its columns.
 func (l *layout) isCard() bool {
 	names := []string{l.names[dateColumn], l.names[descriptionColumn], l.names[amountColumn]}
-	return strings.Join(names, " ") == cardColumns
+	return strings.Join(names, " ") == cardColumns ||
+		slices.ContainsFunc(l.header.Cells, func(cell table.Cell) bool {
+			return table.Fold(cell.Text) == cardNumberColumn
+		})
 }
 
 func (l *layout) hasNegative() bool {
