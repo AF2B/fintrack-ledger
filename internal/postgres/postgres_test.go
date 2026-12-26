@@ -21,7 +21,7 @@ func TestMigrateIsIdempotent(t *testing.T) {
 
 // openTestDatabase skips the test without a database: `make test-integration`
 // starts one, and `make ci` always runs it.
-func openTestDatabase(t *testing.T) *pgxpool.Pool {
+func openTestDatabase(t testing.TB) *pgxpool.Pool {
 	t.Helper()
 	url := os.Getenv(testDatabaseKey)
 	if url == "" {

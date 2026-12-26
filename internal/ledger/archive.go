@@ -151,13 +151,21 @@ type YearHistory struct {
 //   - archives: every archive of the owner, in the order to show
 //   - totals: totals of the entries of these archives, in any order
 func ViewHistory(archives []Archive, totals []ArchivedTotal) History {
-	byArchive := make(map[uuid.UUID]*tally, len(archives))
-	byMonth := make(map[calendar.Month]*tally, len(archives))
-	whole := newTally()
+	byArchive := make(map[uuid.UUID]tally, len(archives))
+	byMonth := make(map[calendar.Month]*spendingTally, len(archives))
+	whole := newSpendingTally()
 	for index := range totals {
-		whole.add(&totals[index])
-		tallyOf(byArchive, totals[index].ArchiveID).add(&totals[index])
-		tallyOf(byMonth, totals[index].Month).add(&totals[index])
+		total := &totals[index]
+		whole.add(total)
+		archived := byArchive[total.ArchiveID]
+		archived.add(total)
+		byArchive[total.ArchiveID] = archived
+		month, exists := byMonth[total.Month]
+		if !exists {
+			month = newSpendingTally()
+			byMonth[total.Month] = month
+		}
+		month.add(total)
 	}
 
 	history := History{
@@ -168,7 +176,7 @@ func ViewHistory(archives []Archive, totals []ArchivedTotal) History {
 		Count:    whole.count,
 	}
 	for _, archive := range archives {
-		counted := tallyOf(byArchive, archive.ID)
+		counted := byArchive[archive.ID]
 		history.Archives = append(history.Archives, ArchiveView{
 			Archive: archive, Summary: counted.summary(), Count: counted.count,
 		})
@@ -217,19 +225,7 @@ func compareYears(months []MonthHistory) []YearHistory {
 // tally accumulates totals.
 type tally struct {
 	income, expense money.Cents
-	spending        map[category.ID]money.Cents
 	count           int
-}
-
-func newTally() *tally {
-	return &tally{spending: make(map[category.ID]money.Cents, len(category.Builtins()))}
-}
-
-func tallyOf[K comparable](tallies map[K]*tally, key K) *tally {
-	if _, exists := tallies[key]; !exists {
-		tallies[key] = newTally()
-	}
-	return tallies[key]
 }
 
 func (t *tally) add(total *ArchivedTotal) {
@@ -239,8 +235,25 @@ func (t *tally) add(total *ArchivedTotal) {
 		t.income += total.Amount
 	case flow.Expense:
 		t.expense += total.Amount
-		t.spending[total.Category] += total.Amount
 	}
 }
 
 func (t *tally) summary() Summary { return newSummary(t.income, t.expense) }
+
+// spendingTally is a tally that also splits the expenses by category.
+type spendingTally struct {
+	tally
+
+	spending map[category.ID]money.Cents
+}
+
+func newSpendingTally() *spendingTally {
+	return &spendingTally{spending: make(map[category.ID]money.Cents, defaultCategoryCapacity)}
+}
+
+func (t *spendingTally) add(total *ArchivedTotal) {
+	t.tally.add(total)
+	if total.Direction == flow.Expense {
+		t.spending[total.Category] += total.Amount
+	}
+}

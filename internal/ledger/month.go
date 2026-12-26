@@ -14,8 +14,12 @@ import (
 	"github.com/AF2B/fintrack-domain/money"
 )
 
-// dropped is how [strings.Map] takes a letter out.
-const dropped = -1
+const (
+	// dropped is how [strings.Map] takes a letter out.
+	dropped = -1
+	// defaultCategoryCapacity is how many categories most months fit in.
+	defaultCategoryCapacity = 16
+)
 
 // Filter narrows the entries of a month. A zero field accepts everything.
 type Filter struct {
@@ -165,7 +169,7 @@ func newSummary(income, expense money.Cents) Summary {
 }
 
 func spendingByCategory(transactions []Transaction) []CategoryTotal {
-	totals := make(map[category.ID]money.Cents, len(category.Builtins()))
+	totals := make(map[category.ID]money.Cents, defaultCategoryCapacity)
 	for index := range transactions {
 		if transactions[index].Direction == flow.Expense {
 			totals[transactions[index].Category] += transactions[index].Amount
