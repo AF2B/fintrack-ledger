@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -109,7 +110,8 @@ func (r *backupRules) acceptsTransfer(item *Transfer) bool {
 
 func (r *backupRules) acceptsArchive(item *Archive) bool {
 	_, repeated := r.archives[item.ID]
-	if repeated || item.ID == uuid.Nil || item.Name == "" || item.RegisteredOn.IsZero() {
+	if repeated || item.ID == uuid.Nil || item.Name == "" || strings.Contains(item.Name, nul) ||
+		item.RegisteredOn.IsZero() {
 		return false
 	}
 	switch item.Origin {
