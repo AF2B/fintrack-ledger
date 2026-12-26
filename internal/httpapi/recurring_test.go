@@ -46,6 +46,21 @@ func TestRecurringEntriesAreAppliedOnce(t *testing.T) {
 	require.Equal(t, "2026-05", listed[1].LastMonth)
 }
 
+func TestTheSameFeeRepeatsInTwoAccounts(t *testing.T) {
+	person := newPerson(t)
+	fee := recurringEntry("Tarifa", 1000, 5)
+	fee["account"] = person.createAccount("Banco", 0)
+	person.call(http.MethodPost, "/recurring", fee, http.StatusCreated)
+	person.call(http.MethodPost, "/recurring", fee, http.StatusConflict)
+	person.call(http.MethodPost, "/recurring", recurringEntry("Tarifa", 1000, 5), http.StatusConflict)
+	fee["account"] = person.createAccount("Outro banco", 0)
+	person.call(http.MethodPost, "/recurring", fee, http.StatusCreated)
+
+	require.Equal(t, 2, person.apply("/recurring", "2026-04"))
+	require.Zero(t, person.apply("/recurring", "2026-04"))
+	require.Equal(t, map[string]int{"Banco": -1000, "Outro banco": -1000}, person.balances())
+}
+
 func TestEntryRepeatsFromItsMonthOn(t *testing.T) {
 	person := newPerson(t)
 	person.call(http.MethodPost, "/transactions", entry("Luz", "moradia", "saida", 12345, "2026-04-10"), http.StatusCreated)

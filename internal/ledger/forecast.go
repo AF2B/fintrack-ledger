@@ -171,7 +171,8 @@ func groupByMonth(transactions []Transaction) map[calendar.Month][]Transaction {
 }
 
 // identityOf leaves only what tells whether a recurring entry was already
-// recorded. Applying it compares neither the note nor the account.
+// recorded. Applying it does not compare the note, and [MayBeSameAccount] compares
+// the account.
 func identityOf(entry Entry) Entry { //nolint:gocritic // the copy is what it changes
 	entry.Note = ""
 	entry.Account = uuid.Nil
@@ -186,18 +187,21 @@ func entriesOf(
 	recurring []Recurring,
 ) []ExpectedEntry {
 	entries := make([]ExpectedEntry, 0, len(recorded)+len(recurring))
-	known := make(map[Entry]struct{}, len(recorded))
+	known := make(map[Entry][]uuid.UUID, len(recorded))
 	for index := range recorded {
 		entry := recorded[index].Entry
 		entries = append(entries, ExpectedEntry{Entry: entry, Recorded: true})
-		known[identityOf(entry)] = struct{}{}
+		identity := identityOf(entry)
+		known[identity] = append(known[identity], entry.Account)
 	}
 	if slices.ContainsFunc(recorded, isArchived) {
 		return entries
 	}
 	for index := range recurring {
 		entry := *recurring[index].In(month)
-		_, exists := known[identityOf(entry)]
+		exists := slices.ContainsFunc(known[identityOf(entry)], func(account uuid.UUID) bool {
+			return MayBeSameAccount(account, entry.Account)
+		})
 		if exists || recurring[index].reached(month) {
 			continue
 		}

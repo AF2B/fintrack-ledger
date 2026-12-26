@@ -59,3 +59,17 @@ func TestARecordedEntryCountsOnceWhateverItsAccount(t *testing.T) {
 
 	require.EqualValues(t, 100, forecast.Months[0].Summary.Expense)
 }
+
+func TestTheSameFeeOfTwoBanksCountsTwice(t *testing.T) {
+	month := april(t)
+	fee := ledger.Recurring{
+		Description: "Tarifa", Category: category.Other, Direction: flow.Expense, Amount: 100, Day: 5, Account: uuid.New(),
+	}
+	other := fee
+	other.Account = uuid.New()
+	recorded := ledger.Transaction{Entry: *fee.In(month)}
+
+	forecast := ledger.NewForecast(0, month, []ledger.Transaction{recorded}, []ledger.Recurring{fee, other})
+
+	require.EqualValues(t, 200, forecast.Months[0].Summary.Expense)
+}
