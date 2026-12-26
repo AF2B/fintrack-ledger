@@ -293,6 +293,7 @@ func TestWhatIsOwedFromBeforeTheListIsStillAskedFor(t *testing.T) {
 		Amount    int `json:"amount_cents"`
 		Remaining int `json:"remaining_cents"`
 		Carried   int `json:"carried_cents"`
+		Payable   int `json:"payable_cents"`
 	}
 	type upcoming struct {
 		Statements []struct {
@@ -306,7 +307,7 @@ func TestWhatIsOwedFromBeforeTheListIsStillAskedFor(t *testing.T) {
 	person.call(http.MethodPost, "/transactions", entryIn(card, "saida", 300, "2026-04-05"), http.StatusCreated)
 
 	statements := read[[]statement](t, person.call(http.MethodGet, "/accounts/"+card+"/statements", nil, http.StatusOK))
-	require.Equal(t, []statement{{Carried: 70}, {Amount: 300, Remaining: 300}}, statements[:2])
+	require.Equal(t, []statement{{Carried: 70, Payable: 70}, {Amount: 300, Remaining: 300, Payable: 300}}, statements[:2])
 	next := read[upcoming](t, person.call(http.MethodGet, "/transactions/upcoming", nil, http.StatusOK))
 	require.Len(t, next.Statements, 2)
 	require.Equal(t, "2026-03-17", next.Statements[0].DueOn)
