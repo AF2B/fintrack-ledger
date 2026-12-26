@@ -3,6 +3,8 @@ package ledger
 import (
 	"slices"
 
+	"github.com/google/uuid"
+
 	"github.com/AF2B/fintrack-domain/calendar"
 	"github.com/AF2B/fintrack-domain/flow"
 	"github.com/AF2B/fintrack-domain/money"
@@ -35,6 +37,7 @@ type UnknownAccount struct {
 type known struct {
 	description string
 	merchant    string
+	account     uuid.UUID
 	// file is the last one that repeated the entry: a file repeats it only once,
 	// since two coffees of the same price are two entries.
 	file int
@@ -94,13 +97,15 @@ func markRepeated(entries []ReviewedEntry, seen map[movementKey][]known, file in
 		entry := &entries[index]
 		merchant := merchantOf(entry.Description)
 		entry.Repeats = pair(seen[keyOf(&entry.Entry)], file, func(candidate *known) bool {
-			return candidate.merchant == merchant
+			return candidate.merchant == merchant && candidate.mayBeIn(entry.Account)
 		})
 	}
 	for index := range entries {
 		entry := &entries[index]
 		if entry.Repeats == "" {
-			entry.Repeats = pair(seen[keyOf(&entry.Entry)], file, func(*known) bool { return true })
+			entry.Repeats = pair(seen[keyOf(&entry.Entry)], file, func(candidate *known) bool {
+				return candidate.mayBeIn(entry.Account)
+			})
 		}
 	}
 	for index := range entries {
@@ -108,6 +113,12 @@ func markRepeated(entries []ReviewedEntry, seen map[movementKey][]known, file in
 			remember(seen, &entries[index].Entry)
 		}
 	}
+}
+
+// mayBeIn tells whether the entry can be the same as one of an account. Without an
+// account on both sides, nothing tells them apart.
+func (k *known) mayBeIn(account uuid.UUID) bool {
+	return k.account == uuid.Nil || account == uuid.Nil || k.account == account
 }
 
 // pair takes the first candidate that fits and that the file has not repeated
@@ -127,6 +138,7 @@ func remember(seen map[movementKey][]known, entry *Entry) {
 	seen[key] = append(seen[key], known{
 		description: entry.Description,
 		merchant:    merchantOf(entry.Description),
+		account:     entry.Account,
 	})
 }
 
