@@ -85,3 +85,22 @@ func TestWhatThePersonDidWins(t *testing.T) {
 	require.Equal(t, category.Other, suggestions.For("456", flow.Expense), "a number is not a name")
 	require.Equal(t, pets.ID, suggestions.For("petz", flow.Expense), "the one that replaced the built-in")
 }
+
+// Banks add a number to the name of a store, and it changes every time.
+func TestUsesOfTheSameStoreCountTogether(t *testing.T) {
+	transport, leisure := categoryID(t, "transporte"), categoryID(t, "lazer")
+	uses := []ledger.CategoryUse{
+		{Description: "Loja Zeta", Direction: flow.Expense, Category: leisure, Count: 2, Last: date(t, "2026-04-30")},
+		{Description: "LOJA ZETA 11", Direction: flow.Expense, Category: transport, Count: 1, Last: date(t, "2026-04-01")},
+		{Description: "LOJA ZETA 12", Direction: flow.Expense, Category: transport, Count: 1, Last: date(t, "2026-04-02")},
+		{Description: "LOJA *ZETA 13", Direction: flow.Expense, Category: transport, Count: 1, Last: date(t, "2026-04-03")},
+	}
+	categories := []ledger.Category{
+		{ID: transport, Label: "Transporte"},
+		{ID: leisure, Label: "Lazer"},
+	}
+
+	suggestions := ledger.NewSuggestions(uses, categories)
+
+	require.Equal(t, transport, suggestions.For("Loja Zeta 99", flow.Expense))
+}

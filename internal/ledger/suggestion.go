@@ -47,23 +47,61 @@ func NewSuggestions(uses []CategoryUse, categories []Category) *Suggestions {
 		learned: make(map[suggestionKey]category.ID, len(uses)),
 		inUse:   replacements(categories),
 	}
-	// The best use of each description comes first, and only the first one counts.
-	ranked := slices.SortedFunc(slices.Values(uses), func(left, right CategoryUse) int {
-		return cmp.Or(
-			cmp.Compare(right.Count, left.Count),
-			right.Last.Compare(left.Last),
-			cmp.Compare(left.Category.String(), right.Category.String()),
-		)
-	})
-	for index := range ranked {
-		key := suggestionKey{merchantOf(ranked[index].Description), ranked[index].Direction}
-		current, isInUse := suggestions.inUse[ranked[index].Category]
-		if _, isKnown := suggestions.learned[key]; isKnown || !isInUse || key.merchant == "" {
-			continue
-		}
-		suggestions.learned[key] = current
+	for key, best := range bestUses(uses, suggestions.inUse) {
+		suggestions.learned[key] = best.category
 	}
 	return suggestions
+}
+
+// categoryUse is how often a person gave one category to a store.
+type categoryUse struct {
+	category category.ID
+	count    int
+	last     calendar.Date
+}
+
+// bestUses returns the category that each store has most often, and the latest one
+// when two are as common. The many descriptions of a store count together.
+func bestUses(
+	uses []CategoryUse,
+	inUse map[category.ID]category.ID,
+) map[suggestionKey]categoryUse {
+	byStore := make(map[suggestionKey][]categoryUse, len(uses))
+	for index := range uses {
+		use := &uses[index]
+		key := suggestionKey{merchantOf(use.Description), use.Direction}
+		current, isInUse := inUse[use.Category]
+		if !isInUse || key.merchant == "" {
+			continue
+		}
+		byStore[key] = addUse(byStore[key], categoryUse{current, use.Count, use.Last})
+	}
+	best := make(map[suggestionKey]categoryUse, len(byStore))
+	for key, candidates := range byStore {
+		best[key] = slices.MaxFunc(candidates, func(left, right categoryUse) int {
+			return cmp.Or(
+				cmp.Compare(left.count, right.count),
+				left.last.Compare(right.last),
+				cmp.Compare(right.category.String(), left.category.String()),
+			)
+		})
+	}
+	return best
+}
+
+// addUse joins a use to the one of the same category. A store has one or two
+// categories: a map would cost more.
+func addUse(uses []categoryUse, added categoryUse) []categoryUse {
+	for index := range uses {
+		if uses[index].category == added.category {
+			uses[index].count += added.count
+			if added.last.Compare(uses[index].last) > 0 {
+				uses[index].last = added.last
+			}
+			return uses
+		}
+	}
+	return append(uses, added)
 }
 
 // For returns the category that an entry probably has, or [category.Other] when
