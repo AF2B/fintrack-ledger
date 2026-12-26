@@ -34,3 +34,13 @@ func TestUnknownAccountIsReadBackFromTheNote(t *testing.T) {
 		})
 	}
 }
+
+func TestUnknownAccountOfALongLineIsReadBack(t *testing.T) {
+	long := strings.Repeat("x", ledger.MaxDescriptionLength+1)
+	content := "Data;Descrição;Valor;Conta\n10/04/2026;" + long + ";-1;Nubank\n"
+
+	entries, err := sheet.Read([]byte(content), fileName, ledger.AllCategories(nil), nil, noSuggestions)
+
+	require.NoError(t, err)
+	require.Equal(t, &ledger.UnknownAccount{Name: "Nubank", Note: long}, sheet.UnknownAccount(entries[0].Note))
+}
