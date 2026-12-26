@@ -49,7 +49,7 @@ WHERE owner_id = $1
 ORDER BY name`
 
 	selectArchivedTotals = `
-SELECT archive_id, date_trunc('month', occurred_on)::date, category, direction,
+SELECT archive_id, date_trunc('month', occurred_on::timestamp)::date, category, direction,
        sum(amount_cents)::bigint, count(*)
 FROM transactions
 WHERE owner_id = $1 AND archive_id IS NOT NULL
