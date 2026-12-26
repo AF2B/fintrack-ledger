@@ -167,7 +167,9 @@ type Settlement struct {
 // Settle pays today everything that is left of a plan, in one entry: the
 // installment of the current month, or else the next one.
 //
-// The error is [ErrNothingAhead] when there is nothing left to pay.
+// The error is [ErrNothingAhead] when there is nothing left to pay, or a [FieldError]
+// when the sum is more than one entry can have: a person may have raised the
+// installments one by one.
 func Settle(plan []Transaction, today calendar.Date) (Settlement, error) {
 	ahead := future(plan, today.Month())
 	current := slices.IndexFunc(plan, func(member Transaction) bool { //nolint:gocritic // signature of slices
@@ -185,6 +187,9 @@ func Settle(plan []Transaction, today calendar.Date) (Settlement, error) {
 	}
 
 	paid.Amount += total(ahead)
+	if err := checkAmount("amount_cents", paid.Amount); err != nil {
+		return Settlement{}, err
+	}
 	paid.Date = today
 	paid.Description = mark(paid.Description, settledMark)
 	paid.Installment = nil
