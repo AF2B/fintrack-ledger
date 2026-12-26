@@ -139,10 +139,10 @@ func UpcomingStatements(
 			continue
 		}
 		for _, statement := range account.Card.Statements(today, account.Position, byAccount[account.ID]) {
-			if statement.Remaining > 0 && statement.DueOn.Compare(last) <= 0 {
+			if statement.Due() > 0 && statement.DueOn.Compare(last) <= 0 {
 				due = append(due, StatementDue{
 					Account: account.ID, Name: account.Name, DueOn: statement.DueOn,
-					Remaining: statement.Remaining, Overdue: statement.DueOn.Compare(today) < 0,
+					Remaining: statement.Due(), Overdue: statement.DueOn.Compare(today) < 0,
 				})
 			}
 		}

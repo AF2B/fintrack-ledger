@@ -96,7 +96,7 @@ leaves doubt goes to Outro.
 | `POST /transactions/{id}/restore` | takes back an entry deleted in the last 10 minutes |
 | `/transactions/{id}/receipt` | the picture or the PDF that proves an entry, up to 2 MB each and 20 MB per person |
 | `/accounts`, `POST /transactions/account` | where the money is, with what each account has today; moves several entries to one |
-| `GET /accounts/{id}/statements` | statements of a credit card: two closed, with what is left to pay and what is already scheduled, the open one and the next three |
+| `GET /accounts/{id}/statements` | statements of a credit card: two closed, with what is left to pay and what is already scheduled, plus what is owed from before them, the open one and the next three |
 | `/transfers` | money that moves between two accounts: neither income nor expense |
 | `/categories` | built-in and custom categories |
 | `/installment-plans` | purchases in installments: settle, anticipate, remove |
