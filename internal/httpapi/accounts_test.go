@@ -306,3 +306,23 @@ func TestWhatIsOwedFromBeforeTheListIsStillAskedFor(t *testing.T) {
 	require.Len(t, next.Statements, 1)
 	require.Equal(t, 300, next.Statements[0].Remaining)
 }
+
+func TestADebtFromBeforeTheCardWasRegisteredIsNotOverdue(t *testing.T) {
+	type owed struct {
+		Remaining int `json:"remaining_cents"`
+		Carried   int `json:"carried_cents"`
+	}
+	type upcoming struct{ Statements []owed }
+	person := newPerson(t)
+	card := read[accountBody](t, person.call(http.MethodPost, "/accounts", object{
+		"name": "Cartão", "initial_cents": -500, "card": object{"closing_day": 10, "due_day": 17},
+	}, http.StatusCreated)).ID
+
+	statements := read[[]owed](t, person.call(http.MethodGet, "/accounts/"+card+"/statements", nil, http.StatusOK))
+	require.Equal(t, owed{Carried: 500}, statements[0], "it is still told")
+	require.Empty(t, read[upcoming](t, person.call(http.MethodGet, "/transactions/upcoming", nil, http.StatusOK)).Statements)
+
+	person.call(http.MethodPost, "/transactions", entryIn(card, "saida", 300, "2026-04-05"), http.StatusCreated)
+	next := read[upcoming](t, person.call(http.MethodGet, "/transactions/upcoming", nil, http.StatusOK))
+	require.Equal(t, []owed{{Remaining: 300}}, next.Statements, "a purchase has a due day")
+}

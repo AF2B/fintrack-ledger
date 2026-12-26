@@ -115,7 +115,8 @@ type StatementDue struct {
 
 // UpcomingStatements lists the closed statements that still need a payment and are due
 // until [UpcomingDays] after today, by day. An overdue one stays until it is paid or
-// is too old for [Card.Statements].
+// is too old for [Card.Statements]. What the card already owed when it was
+// registered has no due day: only its statements tell it.
 //
 // Parameters:
 //   - today: a statement due before it is overdue
@@ -138,11 +139,13 @@ func UpcomingStatements(
 		if !account.HasStatements() {
 			continue
 		}
+		opening := max(-account.Initial, 0)
 		for _, statement := range account.Card.Statements(today, account.Position, byAccount[account.ID]) {
-			if statement.Due() > 0 && statement.DueOn.Compare(last) <= 0 {
+			remaining := statement.Remaining + max(statement.Carried-opening, 0)
+			if remaining > 0 && statement.DueOn.Compare(last) <= 0 {
 				due = append(due, StatementDue{
 					Account: account.ID, Name: account.Name, DueOn: statement.DueOn,
-					Remaining: statement.Due(), Overdue: statement.DueOn.Compare(today) < 0,
+					Remaining: remaining, Overdue: statement.DueOn.Compare(today) < 0,
 				})
 			}
 		}
