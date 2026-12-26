@@ -83,6 +83,29 @@ func (c *Card) Statements(
 	return statements
 }
 
+// StatementEntries returns what is in the statement that closes on a day, the newest
+// first and up to a limit, with the totals of all of it.
+//
+// Parameters:
+//   - closesOn: the ClosesOn of a [Statement]
+//   - entries: every entry of the card in the month of that day and in the one before,
+//     sorted by day
+//
+// The error is [ErrNotFound] when the card closes no statement on that day.
+func (c *Card) StatementEntries(closesOn calendar.Date, entries []Transaction) (Found, error) {
+	month := closesOn.Month()
+	if closesOn != month.Day(c.ClosingDay) {
+		return Found{}, ErrNotFound
+	}
+	search := NewSearch(&Filter{})
+	for index := range slices.Backward(entries) {
+		if c.closing(entries[index].Date) == month {
+			search.Visit(&entries[index])
+		}
+	}
+	return search.Found(), nil
+}
+
 // shareDebt splits what is owed among the closed statements, from the newest to
 // the oldest: the oldest is the first one that a payment covers. What does not fit
 // in any of them is older than all.

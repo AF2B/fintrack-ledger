@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"slices"
 
@@ -14,6 +15,9 @@ import (
 
 // maxListedTransfers is what a person reads to check the last months.
 const maxListedTransfers = 100
+
+// closingParameter is the day a statement closes.
+const closingParameter = "closing"
 
 // AccountStore keeps the accounts of every owner, and the money that moves
 // between them.
@@ -35,6 +39,7 @@ func (a *api) accountRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /accounts/{id}", a.owned(a.handleUpdateAccount))
 	mux.HandleFunc("DELETE /accounts/{id}", a.owned(a.handleRemoveAccount))
 	mux.HandleFunc("GET /accounts/{id}/statements", a.owned(a.handleStatements))
+	mux.HandleFunc("GET /accounts/{id}/statements/{closing}", a.owned(a.handleStatementEntries))
 	mux.HandleFunc("POST /transactions/account", a.owned(a.handleSetAccount))
 	mux.HandleFunc("GET /transfers", a.owned(a.handleTransfers))
 	mux.HandleFunc("POST /transfers", a.owned(a.handleCreateTransfer))
@@ -99,31 +104,69 @@ func (a *api) handleRemoveAccount(w http.ResponseWriter, r *http.Request, owner 
 
 // handleStatements answers an empty list for an account that is not a card.
 func (a *api) handleStatements(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
-	id, err := pathID(r)
-	if err != nil {
-		return err
-	}
 	today := a.today()
-	accounts, err := a.store.Accounts(r.Context(), owner, today)
+	account, err := a.accountOf(r, owner, today)
 	if err != nil {
 		return err
 	}
-	place := slices.IndexFunc(accounts, func(account ledger.AccountBalance) bool { return account.ID == id })
-	if place < 0 {
-		return ledger.ErrNotFound
-	}
-	account := accounts[place]
 	if account.Card == nil {
 		a.writeJSON(w, r, http.StatusOK, []ledger.Statement{})
 		return nil
 	}
 	first, last := account.Card.Window(today)
-	entries, err := a.store.AccountEntries(r.Context(), owner, []uuid.UUID{id}, first, last)
+	entries, err := a.store.AccountEntries(r.Context(), owner, []uuid.UUID{account.ID}, first, last)
 	if err != nil {
 		return err
 	}
 	a.writeJSON(w, r, http.StatusOK, account.Card.Statements(today, account.Position, entries))
 	return nil
+}
+
+// handleStatementEntries lists what is in one statement, told by the day it closes.
+func (a *api) handleStatementEntries(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
+	closesOn, err := calendar.ParseDate(r.PathValue(closingParameter))
+	if err != nil {
+		return fmt.Errorf("%w: %w", ledger.ErrNotFound, err)
+	}
+	account, err := a.accountOf(r, owner, a.today())
+	if err != nil {
+		return err
+	}
+	if account.Card == nil {
+		return ledger.ErrNotFound
+	}
+	last := closesOn.Month()
+	entries, err := a.store.AccountEntries(r.Context(), owner, []uuid.UUID{account.ID}, last.AddMonths(-1), last)
+	if err != nil {
+		return err
+	}
+	found, err := account.Card.StatementEntries(closesOn, entries)
+	if err != nil {
+		return err
+	}
+	a.writeJSON(w, r, http.StatusOK, found)
+	return nil
+}
+
+// accountOf returns the account that the address names.
+func (a *api) accountOf(
+	r *http.Request,
+	owner ledger.OwnerID,
+	today calendar.Date,
+) (*ledger.AccountBalance, error) {
+	id, err := pathID(r)
+	if err != nil {
+		return nil, err
+	}
+	accounts, err := a.store.Accounts(r.Context(), owner, today)
+	if err != nil {
+		return nil, err
+	}
+	place := slices.IndexFunc(accounts, func(account ledger.AccountBalance) bool { return account.ID == id })
+	if place < 0 {
+		return nil, ledger.ErrNotFound
+	}
+	return &accounts[place], nil
 }
 
 // handleSetAccount takes the entries out of any account when the request names
