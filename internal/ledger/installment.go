@@ -137,13 +137,25 @@ func newPlan(members, ahead []Transaction) Plan {
 		Category:       next.Category,
 		Total:          total(members),
 		Count:          next.Installment.Count,
-		PaidCount:      max(0, next.Installment.Count-len(ahead)),
+		PaidCount:      max(0, next.Installment.Count-len(ahead)-deletedAfter(next.Installment, members)),
 		RemainingCount: len(ahead),
 		Remaining:      total(ahead),
 		Next:           next.Date.Month(),
 		NextAmount:     next.Amount,
 		Account:        next.Account,
 	}
+}
+
+// deletedAfter counts the installments past the next one that a person deleted: they
+// were neither paid nor are they ahead.
+func deletedAfter(next *Installment, members []Transaction) int {
+	missing := next.Count - next.Number
+	for index := range members {
+		if members[index].Installment.Number > next.Number {
+			missing--
+		}
+	}
+	return max(0, missing)
 }
 
 // Settlement is the effect of paying the rest of a plan at once.
