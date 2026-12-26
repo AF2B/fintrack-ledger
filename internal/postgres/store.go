@@ -18,12 +18,13 @@ const lockOwner = `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`
 
 // Store keeps the data of the ledger; build it with [NewStore].
 type Store struct {
-	pool *pgxpool.Pool
+	pool  *pgxpool.Pool
+	turns *turns
 }
 
 // NewStore builds a store on an open pool.
 func NewStore(pool *pgxpool.Pool) *Store {
-	return &Store{pool: pool}
+	return &Store{pool: pool, turns: newTurns()}
 }
 
 // write runs an action in a transaction that is alone for its owner. Whatever
@@ -33,6 +34,12 @@ func (s *Store) write(
 	owner ledger.OwnerID,
 	action func(tx pgx.Tx) error,
 ) error {
+	done, err := s.turns.wait(ctx, owner)
+	if err != nil {
+		return fmt.Errorf("wait for the turn: %w", err)
+	}
+	defer done()
+
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, lockOwner, uuid.UUID(owner)); err != nil {
 			return fmt.Errorf("lock owner: %w", err)
