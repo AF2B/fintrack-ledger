@@ -16,7 +16,8 @@ import (
 )
 
 const (
-	recurringColumns = `id, description, category, direction, amount_cents, day, note, account_id, last_month`
+	recurringColumns = `id, description, category, direction, amount_cents, day, note, account_id, last_month,
+    applied_months, first_month`
 
 	selectRecurring = `
 SELECT ` + recurringColumns + `
@@ -78,8 +79,22 @@ UPDATE transactions SET recurring_id = $3, recurring_month = $4 WHERE owner_id =
 
 	markRecurring = `
 UPDATE recurring_entries
-SET last_month = greatest(last_month, $3)
+SET last_month = greatest(last_month, $3),
+    applied_months = ARRAY(SELECT unnest(applied_months) UNION SELECT $3 ORDER BY 1)
 WHERE owner_id = $1 AND id = $2`
+
+	startRecurring = `UPDATE recurring_entries SET first_month = $3 WHERE owner_id = $1 AND id = $2`
+
+	// completeApplied finds the months that an older backup does not tell.
+	completeApplied = `
+UPDATE recurring_entries AS recurring
+SET applied_months = ARRAY(
+    SELECT recurring.last_month
+    UNION
+    SELECT recurring_month FROM transactions WHERE owner_id = $1 AND recurring_id = recurring.id
+    ORDER BY 1
+)
+WHERE owner_id = $1 AND last_month IS NOT NULL AND applied_months = '{}'`
 )
 
 // Recurring returns every recurring entry of the owner.
@@ -113,7 +128,7 @@ func (s *Store) CreateRecurring(
 	input *ledger.RecurringInput,
 	source uuid.UUID,
 ) (ledger.Recurring, error) {
-	created := ledger.Recurring{RecurringInput: *input}
+	created := ledger.Recurring{RecurringInput: *input, Applied: []calendar.Month{}}
 	err := s.write(ctx, owner, func(tx pgx.Tx) error {
 		if err := checkCategory(ctx, tx, owner, input.Category); err != nil {
 			return err
@@ -128,7 +143,9 @@ func (s *Store) CreateRecurring(
 		if err != nil || source == uuid.Nil {
 			return err
 		}
-		created.LastMonth, err = repeatSource(ctx, tx, owner, source, created.ID)
+		month, err := repeatSource(ctx, tx, owner, source, created.ID)
+		created.LastMonth, created.First = &month, &month
+		created.Applied = []calendar.Month{month}
 		return err
 	})
 	if err != nil {
@@ -145,28 +162,31 @@ func repeatSource(
 	owner ledger.OwnerID,
 	source uuid.UUID,
 	recurring uuid.UUID,
-) (*calendar.Month, error) {
+) (calendar.Month, error) {
 	// What is history changes nothing, not even in a month that is still open.
 	if err := checkEditable(ctx, tx, owner, source); err != nil {
-		return nil, err
+		return calendar.Month{}, err
 	}
 	var (
 		date    time.Time
 		repeats bool
 	)
 	if err := tx.QueryRow(ctx, selectSource, uuid.UUID(owner), source).Scan(&date, &repeats); err != nil {
-		return nil, notFound(err)
+		return calendar.Month{}, notFound(err)
 	}
 	if repeats {
-		return nil, ledger.ErrDuplicate
+		return calendar.Month{}, ledger.ErrDuplicate
 	}
 	month := calendar.MonthOf(date)
 	first := month.Day(1).Time()
 	if _, err := tx.Exec(ctx, linkSource, uuid.UUID(owner), source, recurring, first); err != nil {
-		return nil, err
+		return calendar.Month{}, err
+	}
+	if _, err := tx.Exec(ctx, startRecurring, uuid.UUID(owner), recurring, first); err != nil {
+		return calendar.Month{}, err
 	}
 	_, err := tx.Exec(ctx, markRecurring, uuid.UUID(owner), recurring, first)
-	return &month, err
+	return month, err
 }
 
 // UpdateRecurring replaces the content of a recurring entry. What it already
@@ -327,12 +347,14 @@ func scanRecurring(row pgx.CollectableRow) (ledger.Recurring, error) {
 	var (
 		stored                      ledger.Recurring
 		categoryCode, directionCode string
-		lastMonth                   *time.Time
+		lastMonth, firstMonth       *time.Time
+		applied                     []time.Time
 		accountID                   *uuid.UUID
 	)
 	err := row.Scan(
 		&stored.ID, &stored.Description, &categoryCode, &directionCode,
 		&stored.Amount, &stored.Day, &stored.Note, &accountID, &lastMonth,
+		&applied, &firstMonth,
 	)
 	if err != nil {
 		return ledger.Recurring{}, err
@@ -346,9 +368,19 @@ func scanRecurring(row pgx.CollectableRow) (ledger.Recurring, error) {
 	if accountID != nil {
 		stored.Account = *accountID
 	}
-	if lastMonth != nil {
-		month := calendar.MonthOf(*lastMonth)
-		stored.LastMonth = &month
+	stored.LastMonth, stored.First = optionalMonth(lastMonth), optionalMonth(firstMonth)
+	stored.Applied = make([]calendar.Month, len(applied))
+	for index, first := range applied {
+		stored.Applied[index] = calendar.MonthOf(first)
 	}
 	return stored, nil
+}
+
+// optionalMonth undoes [firstDay].
+func optionalMonth(first *time.Time) *calendar.Month {
+	if first == nil {
+		return nil
+	}
+	month := calendar.MonthOf(*first)
+	return &month
 }

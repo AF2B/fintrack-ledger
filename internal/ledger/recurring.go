@@ -39,6 +39,10 @@ type Recurring struct {
 
 	ID        uuid.UUID       `json:"id"`
 	LastMonth *calendar.Month `json:"last_month"`
+	// Applied is every month that received the entry, in order.
+	Applied []calendar.Month `json:"applied_months"`
+	// First is the month that a person decided to repeat from, or nil.
+	First *calendar.Month `json:"first_month,omitempty"`
 }
 
 // Normalized returns a copy without surrounding spaces, or an error that joins

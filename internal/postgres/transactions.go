@@ -107,6 +107,8 @@ WHERE owner_id = $1 AND deleted_at < now() - make_interval(secs => $2)`
 UPDATE recurring_entries AS recurring
 SET last_month = (
     SELECT max(recurring_month) FROM transactions WHERE owner_id = $1 AND recurring_id = recurring.id
+), applied_months = ARRAY(
+    SELECT recurring_month FROM transactions WHERE owner_id = $1 AND recurring_id = recurring.id ORDER BY 1
 )
 WHERE owner_id = $1 AND last_month IS NOT NULL`
 )
