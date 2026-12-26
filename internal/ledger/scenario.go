@@ -151,6 +151,6 @@ func (s *Scenario) settles(entry *Transaction, current calendar.Month) bool {
 // pays tells whether an entry is an installment ahead of the plan. The one of the
 // current month is paid on its own, as in [Settle].
 func (p *PlanSettlement) pays(entry *Transaction, current calendar.Month) bool {
-	return entry.Installment != nil && entry.Installment.PlanID == p.PlanID &&
+	return !entry.Archived && entry.Installment != nil && entry.Installment.PlanID == p.PlanID &&
 		entry.Date.Month().Compare(current) > 0
 }
