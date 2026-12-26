@@ -23,8 +23,9 @@ func TestBackupRefusesBrokenItems(t *testing.T) {
 		change func(backup *ledger.Backup)
 		want   string
 	}{
-		"built-in category": {func(b *ledger.Backup) { b.Categories[0].ID = category.Other }, "categories[0]"},
-		"unknown category":  {func(b *ledger.Backup) { b.Transactions[0].Category = category.Custom(other) }, "transactions[0]"},
+		"built-in category":                      {func(b *ledger.Backup) { b.Categories[0].ID = category.Other }, "categories[0]"},
+		"unknown category":                       {func(b *ledger.Backup) { b.Transactions[0].Category = category.Custom(other) }, "transactions[0]"},
+		"archive name that the database refuses": {func(b *ledger.Backup) { b.Archives[0].Name = "a\x00" }, "archives[0]"},
 		"closing without month": {
 			func(b *ledger.Backup) { b.Archives[0].Month = nil }, "archives[0]",
 		},
