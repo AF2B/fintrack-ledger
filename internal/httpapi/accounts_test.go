@@ -276,3 +276,33 @@ func TestAScheduledPaymentIsNotAskedForAgain(t *testing.T) {
 	next := read[struct{ Statements []object }](t, person.call(http.MethodGet, "/transactions/upcoming", nil, http.StatusOK))
 	require.Empty(t, next.Statements)
 }
+
+func TestWhatIsOwedFromBeforeTheListIsStillAskedFor(t *testing.T) {
+	type statement struct {
+		Amount    int `json:"amount_cents"`
+		Remaining int `json:"remaining_cents"`
+		Carried   int `json:"carried_cents"`
+	}
+	type upcoming struct {
+		Statements []struct {
+			DueOn     string `json:"due_on"`
+			Remaining int    `json:"remaining_cents"`
+		}
+	}
+	person := newPerson(t)
+	card, bank := person.createCard("Cartão", 10, 17), person.createAccount("Banco", 1000)
+	person.call(http.MethodPost, "/transactions", entryIn(card, "saida", 70, "2026-01-05"), http.StatusCreated)
+	person.call(http.MethodPost, "/transactions", entryIn(card, "saida", 300, "2026-04-05"), http.StatusCreated)
+
+	statements := read[[]statement](t, person.call(http.MethodGet, "/accounts/"+card+"/statements", nil, http.StatusOK))
+	require.Equal(t, []statement{{Carried: 70}, {Amount: 300, Remaining: 300}}, statements[:2])
+	next := read[upcoming](t, person.call(http.MethodGet, "/transactions/upcoming", nil, http.StatusOK))
+	require.Len(t, next.Statements, 2)
+	require.Equal(t, "2026-03-17", next.Statements[0].DueOn)
+	require.Equal(t, 70, next.Statements[0].Remaining)
+
+	person.call(http.MethodPost, "/transfers", transfer(bank, card, 70, today), http.StatusNoContent)
+	next = read[upcoming](t, person.call(http.MethodGet, "/transactions/upcoming", nil, http.StatusOK))
+	require.Len(t, next.Statements, 1)
+	require.Equal(t, 300, next.Statements[0].Remaining)
+}

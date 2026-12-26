@@ -42,7 +42,7 @@ func TestStatementsOfACard(t *testing.T) {
 // TestPaymentsCoverTheOldestStatementFirst goes through every payment there can
 // be, and what is left always adds up to what is owed.
 func TestPaymentsCoverTheOldestStatementFirst(t *testing.T) {
-	const older, newer, open, later = 30, 50, 20, 7
+	const oldest, older, newer, open, later = 11, 30, 50, 20, 7
 	card := ledger.Card{ClosingDay: 10, DueDay: 17}
 	entries := []ledger.Transaction{
 		transaction(t, "older", "outro", flow.Expense, older, "2026-03-05"),
@@ -50,17 +50,19 @@ func TestPaymentsCoverTheOldestStatementFirst(t *testing.T) {
 		transaction(t, "open", "outro", flow.Expense, open, "2026-04-12"),
 		transaction(t, "after today", "outro", flow.Expense, later, "2026-04-20"),
 	}
-	for paid := money.Cents(0); paid <= older+newer+open; paid++ {
-		for scheduled := money.Cents(0); scheduled <= older+newer+open; scheduled++ {
-			position := ledger.Position{Balance: paid - older - newer - open, Scheduled: scheduled}
+	for paid := money.Cents(0); paid <= oldest+older+newer+open; paid++ {
+		for scheduled := money.Cents(0); scheduled <= oldest+older+newer+open; scheduled++ {
+			position := ledger.Position{Balance: paid - oldest - older - newer - open, Scheduled: scheduled}
 			statements := card.Statements(date(t, "2026-04-15"), position, entries)
 			first, second := &statements[0], &statements[1]
 
 			covered := paid + scheduled
-			require.Equal(t, max(older-covered, 0), first.Remaining, "paid %d, scheduled %d", paid, scheduled)
-			require.Equal(t, max(older+newer-covered, 0), first.Remaining+second.Remaining, "paid %d, scheduled %d", paid, scheduled)
-			require.Equal(t, max(older-paid, 0), first.Remaining+first.Scheduled, "what is scheduled is still owed")
-			require.Equal(t, max(older+newer-paid, 0),
+			require.Equal(t, max(oldest-covered, 0), first.Carried)
+			require.Zero(t, second.Carried)
+			require.Equal(t, max(oldest+older-covered, 0), first.Due(), "paid %d, scheduled %d", paid, scheduled)
+			require.Equal(t, max(oldest+older+newer-covered, 0), first.Due()+second.Due(), "paid %d, scheduled %d", paid, scheduled)
+			require.Equal(t, max(min(older, oldest+older-paid), 0), first.Remaining+first.Scheduled, "what is scheduled is still owed")
+			require.Equal(t, max(min(older+newer, oldest+older+newer-paid), 0),
 				first.Remaining+first.Scheduled+second.Remaining+second.Scheduled)
 			require.EqualValues(t, open+later, statements[2].Amount)
 			require.Zero(t, statements[2].Remaining+statements[2].Scheduled)

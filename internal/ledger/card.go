@@ -38,6 +38,14 @@ type Statement struct {
 	// Scheduled is what a payment of the next days covers. Remaining does not have
 	// it, so that nobody pays the same statement twice.
 	Scheduled money.Cents `json:"scheduled_cents"`
+	// Carried is what is still owed from before the first statement of the list,
+	// which has it: a payment covers it before anything else.
+	Carried money.Cents `json:"carried_cents"`
+}
+
+// Due is what a person has to pay to be even with the statement.
+func (s *Statement) Due() money.Cents {
+	return s.Remaining + s.Carried
 }
 
 // Statements lists the last closed statements, the open one and the next ones.
@@ -81,12 +89,13 @@ func (c *Card) Statements(
 }
 
 // shareDebt splits what is owed among the closed statements, from the newest to
-// the oldest: the oldest is the first one that a payment covers.
+// the oldest: the oldest is the first one that a payment covers. What does not fit
+// in any of them is older than all.
 //
 // Parameters:
 //   - debt: what is owed today
 //   - scheduled: payments of the next days
-//   - closed: statements to fill, from the oldest to the newest
+//   - closed: statements to fill, from the oldest to the newest, at least one
 func shareDebt(
 	debt money.Cents,
 	scheduled money.Cents,
@@ -99,6 +108,7 @@ func shareDebt(
 		statement.Scheduled = min(max(debt, 0), amount) - statement.Remaining
 		debt -= statement.Amount
 	}
+	closed[0].Carried = max(debt-scheduled, 0)
 }
 
 // Window returns the months that have every entry of [Card.Statements].
