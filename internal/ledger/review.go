@@ -17,7 +17,8 @@ type ReviewedEntry struct {
 	Entry
 
 	// Repeats is the description of an entry that the owner already has, with the
-	// same day, direction and amount. Most entries have none.
+	// same day, direction and amount. The day of a purchase with a coupon may be up to
+	// [CouponMatchDays] away. Most entries have none.
 	Repeats string `json:"repeats,omitempty"`
 	// Closed tells that the month of the entry is closed: it cannot be recorded.
 	Closed bool `json:"closed"`
@@ -39,6 +40,7 @@ type known struct {
 	description string
 	merchant    string
 	account     uuid.UUID
+	hasCoupon   bool
 	// file is the last one that repeated the entry: a file repeats it only once,
 	// since two coffees of the same price are two entries.
 	file int
@@ -57,7 +59,7 @@ type movementKey struct {
 //
 // Parameters:
 //   - files: files whose entries are already normalized
-//   - stored: every entry of the months that the files touch
+//   - stored: every entry of the months that the files touch, and of the ones around
 //   - accounts: every account of the owner, removed ones included
 //
 // It returns the entries of every file, sorted by day.
@@ -79,7 +81,7 @@ func ReviewFiles(
 		if account, exists := current[entry.Account]; exists {
 			entry.Account = account
 		}
-		remember(seen, &entry)
+		remember(seen, &entry, stored[index].HasCoupon)
 	}
 
 	reviewed := make([]ReviewedEntry, 0, size)
@@ -130,10 +132,34 @@ func markRepeated(entries []ReviewedEntry, seen map[movementKey][]known, file in
 		}
 	}
 	for index := range entries {
-		if entries[index].Repeats == "" {
-			remember(seen, &entries[index].Entry)
+		entry := &entries[index]
+		if entry.Repeats == "" {
+			entry.Repeats = pairPurchase(seen, file, &entry.Entry)
 		}
 	}
+	for index := range entries {
+		if entries[index].Repeats == "" {
+			remember(seen, &entries[index].Entry, false)
+		}
+	}
+}
+
+// pairPurchase looks for a purchase with a coupon on the days around, the closest first:
+// the coupon has the day of the purchase, and a bank may record it later.
+func pairPurchase(seen map[movementKey][]known, file int, entry *Entry) string {
+	fits := func(candidate *known) bool {
+		return candidate.hasCoupon && MayBeSameAccount(candidate.account, entry.Account)
+	}
+	key := keyOf(entry)
+	for distance := 1; distance <= CouponMatchDays; distance++ {
+		for _, days := range [...]int{-distance, distance} {
+			key.date = calendar.DateOf(entry.Date.Time().AddDate(0, 0, days))
+			if repeats := pair(seen[key], file, fits); repeats != "" {
+				return repeats
+			}
+		}
+	}
+	return ""
 }
 
 // pair takes the first candidate that fits and that the file has not repeated
@@ -148,12 +174,17 @@ func pair(candidates []known, file int, fits func(*known) bool) string {
 	return ""
 }
 
-func remember(seen map[movementKey][]known, entry *Entry) {
+func remember(
+	seen map[movementKey][]known,
+	entry *Entry,
+	hasCoupon bool,
+) {
 	key := keyOf(entry)
 	seen[key] = append(seen[key], known{
 		description: entry.Description,
 		merchant:    merchantOf(entry.Description),
 		account:     entry.Account,
+		hasCoupon:   hasCoupon,
 	})
 }
 

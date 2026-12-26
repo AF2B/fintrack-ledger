@@ -48,7 +48,8 @@ func (a *api) handleReview(w http.ResponseWriter, r *http.Request, owner ledger.
 	if count > maxBatchEntries {
 		return &sheet.LineError{File: files[0].Name, Column: problemTooMany}
 	}
-	stored, err := a.store.MonthRange(r.Context(), owner, first, last)
+	// The months around may have the day of a purchase that the bank recorded later.
+	stored, err := a.store.MonthRange(r.Context(), owner, first.AddMonths(-1), last.AddMonths(1))
 	if err != nil {
 		return err
 	}

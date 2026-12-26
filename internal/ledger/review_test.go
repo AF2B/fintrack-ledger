@@ -132,3 +132,36 @@ func TestEntriesOfDifferentAccountsAreNotTheSame(t *testing.T) {
 		})
 	}
 }
+
+func TestAPurchaseWithACouponIsRecordedLaterByTheBank(t *testing.T) {
+	purchase := func(day string, hasCoupon bool) ledger.Transaction {
+		return ledger.Transaction{Entry: spent(t, "Feira "+day, 9000, day), HasCoupon: hasCoupon}
+	}
+	stored := []ledger.Transaction{
+		purchase("2026-04-30", true), purchase("2026-05-01", true), purchase("2026-05-08", false),
+	}
+	tests := []struct {
+		name  string
+		lines []string
+		want  []string
+	}{
+		{"two days later, the closest one", []string{"2026-05-02"}, []string{"Feira 2026-05-01"}},
+		{"each purchase only once", []string{"2026-05-02", "2026-05-03"}, []string{"Feira 2026-05-01", "Feira 2026-04-30"}},
+		{"too far", []string{"2026-05-05"}, []string{""}},
+		{"without a coupon, only the same day", []string{"2026-05-09"}, []string{""}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			file := ledger.ImportedFile{}
+			for _, day := range test.lines {
+				file.Entries = append(file.Entries, spent(t, "COMPRA CARTAO", 9000, day))
+			}
+			reviewed := ledger.ReviewFiles([]ledger.ImportedFile{file}, stored, nil)
+			repeats := make([]string, len(reviewed))
+			for index := range reviewed {
+				repeats[index] = reviewed[index].Repeats
+			}
+			require.Equal(t, test.want, repeats)
+		})
+	}
+}
