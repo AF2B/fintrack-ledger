@@ -81,6 +81,22 @@ func TestEntryRepeatsFromItsMonthOn(t *testing.T) {
 	require.Len(t, read[[]recurringBody](t, person.call(http.MethodGet, "/recurring", nil, http.StatusOK)), 1)
 }
 
+func TestHistoryDoesNotRepeat(t *testing.T) {
+	person := newPerson(t)
+	file := []byte("Data;Descrição;Valor\n10/04/2026;Luz;-10,00\n")
+	person.upload(http.StatusNoContent, map[string][]byte{"antigo.csv": file})
+	archived := read[[]struct{ ID string }](t, person.call(http.MethodGet, "/archives/transactions", nil, http.StatusOK))
+	repeat := recurringEntry("Luz", 1000, 10)
+	repeat["source"] = archived[0].ID
+
+	person.call(http.MethodPost, "/recurring", repeat, http.StatusConflict)
+
+	delete(repeat, "source")
+	person.call(http.MethodPost, "/recurring", repeat, http.StatusCreated)
+	require.Equal(t, 1, person.apply("/recurring", "2026-04"))
+	require.Equal(t, 1, person.month("2026-04").Count)
+}
+
 func TestRecurringIgnoresEntriesThatOnlyLookAlike(t *testing.T) {
 	person := newPerson(t)
 	transfer := recurringEntry("Transferência", 10000, 10)

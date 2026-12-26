@@ -105,7 +105,8 @@ func (s *Store) Recurring(ctx context.Context, owner ledger.OwnerID) ([]ledger.R
 //     month, or [uuid.Nil]
 //
 // The error is [ledger.ErrDuplicate] when an equal one exists or the source already
-// repeats, and [ledger.ErrNotFound] when the owner has no such source.
+// repeats, [ledger.ErrNotFound] when the owner has no such source, and
+// [ledger.ErrMonthClosed] when the source is archived.
 func (s *Store) CreateRecurring(
 	ctx context.Context,
 	owner ledger.OwnerID,
@@ -145,6 +146,10 @@ func repeatSource(
 	source uuid.UUID,
 	recurring uuid.UUID,
 ) (*calendar.Month, error) {
+	// What is history changes nothing, not even in a month that is still open.
+	if err := checkEditable(ctx, tx, owner, source); err != nil {
+		return nil, err
+	}
 	var (
 		date    time.Time
 		repeats bool
@@ -156,9 +161,6 @@ func repeatSource(
 		return nil, ledger.ErrDuplicate
 	}
 	month := calendar.MonthOf(date)
-	if err := checkOpen(ctx, tx, owner, month); err != nil {
-		return nil, err
-	}
 	first := month.Day(1).Time()
 	if _, err := tx.Exec(ctx, linkSource, uuid.UUID(owner), source, recurring, first); err != nil {
 		return nil, err
