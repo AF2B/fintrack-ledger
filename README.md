@@ -102,6 +102,9 @@ leaves doubt goes to Outro.
 | `GET /transactions/upcoming` | expenses of the next 7 days, recorded or not, and the statements of credit cards still to be paid, overdue ones included. A debt from before the card was registered has no due day and stays out. What goes to a card is only in its statement |
 | `POST /transactions/{id}/restore` | takes back an entry deleted in the last 10 minutes |
 | `/transactions/{id}/receipt` | the picture or the PDF that proves an entry, up to 2 MB each and 20 MB per person |
+| `/transactions/{id}/coupon` | what was bought with an entry, item by item. A coupon belongs to a single entry: `409` when another one has it |
+| `GET /transactions/coupon-matches` | the entry that already has the coupon of a `key`, and the expenses it may be: the same `total_cents`, up to 3 days from the `date` |
+| `GET /transactions/prices` | prices of the last 12 months: first, latest and cheapest store of each product, and what the same basket cost before and costs now |
 | `/accounts`, `POST /transactions/account` | where the money is, with what each account has today; moves several entries to one |
 | `GET /accounts/{id}/statements` | statements of a credit card: two closed, with what is left to pay and what is already scheduled, plus what is owed from before them, the open one and the next three |
 | `GET /accounts/{id}/statements/{day}` | what is in the statement that closes on that day, the newest 200, with the totals of all of it |

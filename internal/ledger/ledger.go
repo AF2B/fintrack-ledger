@@ -57,6 +57,8 @@ type Transaction struct {
 	Archived    bool         `json:"-"`
 	// HasReceipt tells that a file proves the entry, see [Receipt].
 	HasReceipt bool `json:"has_receipt,omitempty"`
+	// HasCoupon tells that the items of the purchase are known, see [Coupon].
+	HasCoupon bool `json:"has_coupon,omitempty"`
 }
 
 // Normalized returns a copy of the entry without surrounding spaces, or an error that

@@ -13,7 +13,12 @@ import (
 const (
 	selectReceipt = `SELECT transaction_id, content FROM receipts WHERE owner_id = $1 AND transaction_id = $2`
 
-	selectReceipts = `SELECT transaction_id, content FROM receipts WHERE owner_id = $1 ORDER BY transaction_id`
+	// selectReceipts leaves out the file of an entry that was just deleted.
+	selectReceipts = `
+SELECT transaction_id, content
+FROM receipts
+WHERE owner_id = $1 AND transaction_id IN (SELECT id FROM transactions WHERE owner_id = $1)
+ORDER BY transaction_id`
 
 	// selectReceiptsSize leaves out the file that is about to be replaced.
 	selectReceiptsSize = `

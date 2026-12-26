@@ -40,6 +40,7 @@ type RequestObserver interface {
 type Store interface {
 	TransactionStore
 	ReceiptStore
+	CouponStore
 	BatchStore
 	AccountStore
 	CategoryStore
@@ -87,6 +88,7 @@ func (a *api) routes() http.Handler {
 	mux.HandleFunc("GET /readyz", a.handleReadiness)
 	a.transactionRoutes(mux)
 	a.receiptRoutes(mux)
+	a.couponRoutes(mux)
 	a.batchRoutes(mux)
 	a.selectionRoutes(mux)
 	a.categoryRoutes(mux)

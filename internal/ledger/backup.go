@@ -22,6 +22,7 @@ type Backup struct {
 	Archives     []Archive           `json:"archives"`
 	Transactions []BackupTransaction `json:"transactions"`
 	Receipts     []Receipt           `json:"receipts"`
+	Coupons      []EntryCoupon       `json:"coupons"`
 }
 
 // BackupTransaction is an entry with every link it has.
@@ -42,6 +43,8 @@ func (b *Backup) Validate() error {
 		archives:     make(map[uuid.UUID]*Archive, len(b.Archives)),
 		closedMonths: make(map[calendar.Month]bool, len(b.Archives)),
 		unproved:     make(map[uuid.UUID]bool, len(b.Transactions)),
+		unread:       make(map[uuid.UUID]bool, len(b.Transactions)),
+		keys:         make(map[string]bool, len(b.Coupons)),
 	}
 	for _, builtin := range category.Builtins() {
 		rules.categories[builtin.ID] = true
@@ -55,6 +58,7 @@ func (b *Backup) Validate() error {
 		checkItems("recurring", b.Recurring, rules.acceptsRecurring),
 		checkItems("transactions", b.Transactions, rules.acceptsTransaction),
 		checkItems("receipts", b.Receipts, rules.acceptsReceipt),
+		checkItems("coupons", b.Coupons, rules.acceptsCoupon),
 	)
 }
 
@@ -82,6 +86,9 @@ type backupRules struct {
 	// unproved has the entries that no receipt refers to so far.
 	unproved     map[uuid.UUID]bool
 	receiptBytes int
+	// unread has the entries that no coupon refers to so far.
+	unread map[uuid.UUID]bool
+	keys   map[string]bool
 }
 
 func (r *backupRules) acceptsCategory(item *Category) bool {
@@ -138,6 +145,7 @@ func (r *backupRules) acceptsRecurring(item *Recurring) bool {
 
 func (r *backupRules) acceptsTransaction(item *BackupTransaction) bool {
 	r.unproved[item.ID] = true
+	r.unread[item.ID] = true
 	_, err := item.Normalized()
 	return err == nil &&
 		item.ID != uuid.Nil &&
@@ -156,6 +164,15 @@ func (r *backupRules) acceptsReceipt(item *Receipt) bool {
 		return false
 	}
 	delete(r.unproved, item.TransactionID)
+	return true
+}
+
+func (r *backupRules) acceptsCoupon(item *EntryCoupon) bool {
+	if item.Check() != nil || !r.unread[item.TransactionID] || r.keys[item.Key] {
+		return false
+	}
+	delete(r.unread, item.TransactionID)
+	r.keys[item.Key] = true
 	return true
 }
 
