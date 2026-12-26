@@ -60,6 +60,18 @@ WHERE NOT EXISTS (
 )
 ON CONFLICT (owner_id, recurring_id, recurring_month) WHERE recurring_id IS NOT NULL DO NOTHING`
 
+	// selectSource also tells whether the entry already belongs to a recurring one.
+	// The ID of a deleted one stays in the entries that it created.
+	selectSource = `
+SELECT occurred_on, EXISTS (
+    SELECT 1 FROM recurring_entries WHERE owner_id = $1 AND id = transactions.recurring_id
+)
+FROM transactions
+WHERE owner_id = $1 AND id = $2`
+
+	linkSource = `
+UPDATE transactions SET recurring_id = $3, recurring_month = $4 WHERE owner_id = $1 AND id = $2`
+
 	markRecurring = `
 UPDATE recurring_entries
 SET last_month = greatest(last_month, $3)
@@ -79,12 +91,22 @@ func (s *Store) Recurring(ctx context.Context, owner ledger.OwnerID) ([]ledger.R
 	return recurring, nil
 }
 
-// CreateRecurring records an entry, already normalized. The error is
-// [ledger.ErrDuplicate] when an equal one exists.
+// CreateRecurring records an entry, already normalized.
+//
+// Parameters:
+//   - ctx: bounds the write
+//   - owner: person the entry belongs to
+//   - input: what repeats
+//   - source: entry that a person decided to repeat, which stays as the one of its
+//     month, or [uuid.Nil]
+//
+// The error is [ledger.ErrDuplicate] when an equal one exists or the source already
+// repeats, and [ledger.ErrNotFound] when the owner has no such source.
 func (s *Store) CreateRecurring(
 	ctx context.Context,
 	owner ledger.OwnerID,
 	input *ledger.RecurringInput,
+	source uuid.UUID,
 ) (ledger.Recurring, error) {
 	created := ledger.Recurring{RecurringInput: *input}
 	err := s.write(ctx, owner, func(tx pgx.Tx) error {
@@ -97,12 +119,48 @@ func (s *Store) CreateRecurring(
 		if err := checkUnique(ctx, tx, owner, uuid.Nil, input); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, insertRecurring, recurringArguments(input, uuid.UUID(owner))...).Scan(&created.ID)
+		err := tx.QueryRow(ctx, insertRecurring, recurringArguments(input, uuid.UUID(owner))...).Scan(&created.ID)
+		if err != nil || source == uuid.Nil {
+			return err
+		}
+		created.LastMonth, err = repeatSource(ctx, tx, owner, source, created.ID)
+		return err
 	})
 	if err != nil {
 		return ledger.Recurring{}, fmt.Errorf("create recurring entry: %w", err)
 	}
 	return created, nil
+}
+
+// repeatSource makes an entry the one that the recurring one has in its month, and
+// returns that month.
+func repeatSource(
+	ctx context.Context,
+	tx pgx.Tx,
+	owner ledger.OwnerID,
+	source uuid.UUID,
+	recurring uuid.UUID,
+) (*calendar.Month, error) {
+	var (
+		date    time.Time
+		repeats bool
+	)
+	if err := tx.QueryRow(ctx, selectSource, uuid.UUID(owner), source).Scan(&date, &repeats); err != nil {
+		return nil, notFound(err)
+	}
+	if repeats {
+		return nil, ledger.ErrDuplicate
+	}
+	month := calendar.MonthOf(date)
+	if err := checkOpen(ctx, tx, owner, month); err != nil {
+		return nil, err
+	}
+	first := month.Day(1).Time()
+	if _, err := tx.Exec(ctx, linkSource, uuid.UUID(owner), source, recurring, first); err != nil {
+		return nil, err
+	}
+	_, err := tx.Exec(ctx, markRecurring, uuid.UUID(owner), recurring, first)
+	return &month, err
 }
 
 // UpdateRecurring replaces the content of a recurring entry. What it already

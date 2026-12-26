@@ -105,7 +105,7 @@ leaves doubt goes to Outro.
 | `/transfers` | money that moves between two accounts: neither income nor expense |
 | `/categories` | built-in and custom categories |
 | `/installment-plans` | purchases in installments: settle, anticipate, remove |
-| `/recurring` | entries that repeat, applied once per month |
+| `/recurring` | entries that repeat, applied once per month. A `POST` with the `source` of a recorded entry repeats it from its month on, without a second one there |
 | `/months/{month}/close`, `/reopen`, `/archives` | closed months, imported files and the comparison between months and years |
 | `/months/{month}/export`, `/archives/export` | Excel files with the entries |
 | `POST /archives` | imports spreadsheets and OFX statements into the history |

@@ -46,6 +46,26 @@ func TestRecurringEntriesAreAppliedOnce(t *testing.T) {
 	require.Equal(t, "2026-05", listed[1].LastMonth)
 }
 
+func TestEntryRepeatsFromItsMonthOn(t *testing.T) {
+	person := newPerson(t)
+	person.call(http.MethodPost, "/transactions", entry("Luz", "moradia", "saida", 12345, "2026-04-10"), http.StatusCreated)
+	source := person.month("2026-04").Transactions[0].ID
+	repeat := recurringEntry("Luz", 12000, 12)
+	repeat["source"] = source
+
+	person.another().call(http.MethodPost, "/recurring", repeat, http.StatusNotFound)
+	created := read[recurringBody](t, person.call(http.MethodPost, "/recurring", repeat, http.StatusCreated))
+	require.Equal(t, "2026-04", created.LastMonth)
+	require.Zero(t, person.apply("/recurring", "2026-04"), "the month already has it, with another amount")
+	require.Equal(t, 1, person.apply("/recurring", "2026-05"))
+
+	repeat["amount_cents"] = 1
+	person.call(http.MethodPost, "/recurring", repeat, http.StatusConflict)
+	person.call(http.MethodDelete, "/recurring/"+created.ID, nil, http.StatusNoContent)
+	person.call(http.MethodPost, "/recurring", repeat, http.StatusCreated)
+	require.Len(t, read[[]recurringBody](t, person.call(http.MethodGet, "/recurring", nil, http.StatusOK)), 1)
+}
+
 func TestRecurringIgnoresEntriesThatOnlyLookAlike(t *testing.T) {
 	person := newPerson(t)
 	transfer := recurringEntry("Transferência", 10000, 10)
