@@ -245,6 +245,6 @@ func mark(description, suffix string) string {
 		return description
 	}
 	runes := []rune(description)
-	limit := maxDescriptionLength - len([]rune(suffix))
+	limit := MaxDescriptionLength - len([]rune(suffix))
 	return string(runes[:min(len(runes), limit)]) + suffix
 }
