@@ -74,4 +74,10 @@ func TestImportIsAllOrNothing(t *testing.T) {
 	person.upload(http.StatusConflict, map[string][]byte{"good.xlsx": file, "2026-04.xlsx": file})
 	require.Len(t, person.history().Archives, 1)
 	person.upload(http.StatusUnprocessableEntity, nil)
+
+	same := read[struct{ Lines []struct{ File string } }](t, person.upload(
+		http.StatusUnprocessableEntity, map[string][]byte{"a.xlsx": file, "other/a.xlsx": file},
+	))
+	require.Equal(t, "a.xlsx", same.Lines[0].File, "one would replace the other")
+	require.Len(t, person.history().Archives, 1)
 }

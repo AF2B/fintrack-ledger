@@ -143,12 +143,11 @@ func (r *reader) readAll() ([]ledger.Entry, error) {
 }
 
 // isEntry leaves out the lines that nobody would call an entry: sums, balances,
-// a header that repeats on each page and the notes of the bank at the end.
+// a header that repeats on each page and the notes of the bank at the end. Banks
+// also list what moved no money, such as a waived fee.
 func (r *reader) isEntry(row *table.Row) bool {
 	date := r.cell(row, dateColumn).Text
 	description := r.cell(row, descriptionColumn).Text
-	hasAmount := r.cell(row, amountColumn).Text != "" ||
-		r.cell(row, creditColumn).Text != "" || r.cell(row, debitColumn).Text != ""
 
 	switch {
 	case date == "" && description == "":
@@ -160,8 +159,20 @@ func (r *reader) isEntry(row *table.Row) bool {
 	case r.has(categoryColumn):
 		return true // typed by a person: anything that is missing is a mistake
 	default:
-		return hasAmount && !balanceWords[table.Fold(description)]
+		return r.movesMoney(row) && !balanceWords[table.Fold(description)]
 	}
+}
+
+// movesMoney is true for an amount that nobody can read: the person must know
+// about it.
+func (r *reader) movesMoney(row *table.Row) bool {
+	for _, place := range [...]column{amountColumn, creditColumn, debitColumn} {
+		cell := r.cell(row, place)
+		if amount, valid := r.amounts.Parse(cell); cell.Text != "" && (!valid || amount != 0) {
+			return true
+		}
+	}
+	return false
 }
 
 // isTotal recognizes the line that sums the others: it has no date.

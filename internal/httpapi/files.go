@@ -23,6 +23,8 @@ const (
 	sheetMediaType  = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 	attachment      = "attachment"
 	maxFileNameSize = 200
+	// problemSameName is read by the person.
+	problemSameName = "outro arquivo deste envio tem o mesmo nome: mude um deles"
 )
 
 // FileStore keeps the entries that come from files.
@@ -75,10 +77,26 @@ func (a *api) handleImport(w http.ResponseWriter, r *http.Request, owner ledger.
 	if err != nil {
 		return err
 	}
+	if err := checkNames(files); err != nil {
+		return err
+	}
 	if err := a.store.ImportFiles(r.Context(), owner, files, a.today()); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// checkNames refuses two files with the same name: an import replaces the one
+// that had its name, and the first of them would be lost.
+func checkNames(files []ledger.ImportedFile) error {
+	seen := make(map[string]struct{}, len(files))
+	for index := range files {
+		if _, isRepeated := seen[files[index].Name]; isRepeated {
+			return &sheet.LineError{File: files[index].Name, Column: problemSameName}
+		}
+		seen[files[index].Name] = struct{}{}
+	}
 	return nil
 }
 
