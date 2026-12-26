@@ -74,6 +74,11 @@ func SummarizeRecurring(recurring []Recurring) Summary {
 	return newSummary(income, expense)
 }
 
+// HasStarted tells whether a month is not before the one that the entry repeats from.
+func (r *Recurring) HasStarted(month calendar.Month) bool {
+	return r.First == nil || r.First.Compare(month) <= 0
+}
+
 // In returns the entry that the recurring one creates in a month.
 func (r *RecurringInput) In(month calendar.Month) *Entry {
 	return &Entry{

@@ -72,6 +72,7 @@ func TestEntryRepeatsFromItsMonthOn(t *testing.T) {
 	created := read[recurringBody](t, person.call(http.MethodPost, "/recurring", repeat, http.StatusCreated))
 	require.Equal(t, "2026-04", created.LastMonth)
 	require.Zero(t, person.apply("/recurring", "2026-04"), "the month already has it, with another amount")
+	require.Zero(t, person.apply("/recurring", "2026-03"), "it had not started")
 	require.Equal(t, 1, person.apply("/recurring", "2026-05"))
 
 	repeat["amount_cents"] = 1
