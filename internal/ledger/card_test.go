@@ -59,8 +59,8 @@ func TestPaymentsCoverTheOldestStatementFirst(t *testing.T) {
 			covered := paid + scheduled
 			require.Equal(t, max(oldest-covered, 0), first.Carried)
 			require.Zero(t, second.Carried)
-			require.Equal(t, max(oldest+older-covered, 0), first.Due(), "paid %d, scheduled %d", paid, scheduled)
-			require.Equal(t, max(oldest+older+newer-covered, 0), first.Due()+second.Due(), "paid %d, scheduled %d", paid, scheduled)
+			require.Equal(t, max(oldest+older-covered, 0), first.Remaining+first.Carried, "paid %d, scheduled %d", paid, scheduled)
+			require.Equal(t, max(oldest+older+newer-covered, 0), first.Remaining+first.Carried+second.Remaining, "paid %d, scheduled %d", paid, scheduled)
 			require.Equal(t, max(min(older, oldest+older-paid), 0), first.Remaining+first.Scheduled, "what is scheduled is still owed")
 			require.Equal(t, max(min(older+newer, oldest+older+newer-paid), 0),
 				first.Remaining+first.Scheduled+second.Remaining+second.Scheduled)

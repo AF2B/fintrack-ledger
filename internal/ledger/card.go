@@ -43,11 +43,6 @@ type Statement struct {
 	Carried money.Cents `json:"carried_cents"`
 }
 
-// Due is what a person has to pay to be even with the statement.
-func (s *Statement) Due() money.Cents {
-	return s.Remaining + s.Carried
-}
-
 // Statements lists the last closed statements, the open one and the next ones.
 //
 // Parameters:
