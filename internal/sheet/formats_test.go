@@ -73,6 +73,38 @@ func TestReadFilesOfOthers(t *testing.T) {
 			"data;lançamento;valor\n01/04/2026;PIX;-50,00\n01/04/2026;SALDO APLIC AUT MAIS;30,00\n",
 			[]line{{"2026-04-01", "PIX", "outro", "-50,00", ""}},
 		},
+		"only income, the oldest first": {
+			"Data;Descrição;Valor;Saldo\n01/04/2026;Pix A;100,00;150,00\n02/04/2026;Pix B;30,00;180,00\n",
+			[]line{
+				{"2026-04-01", "Pix A", "outro", "100,00", ""},
+				{"2026-04-02", "Pix B", "outro", "30,00", ""},
+			},
+		},
+		"only income, the newest first": {
+			"Data;Descrição;Valor;Saldo\n02/04/2026;Pix B;30,00;180,00\n01/04/2026;Pix A;100,00;150,00\n",
+			[]line{
+				{"2026-04-02", "Pix B", "outro", "30,00", ""},
+				{"2026-04-01", "Pix A", "outro", "100,00", ""},
+			},
+		},
+		"one income after the balance of before": {
+			"Data;Descrição;Valor;Saldo\n31/03/2026;SALDO ANTERIOR;;50,00\n01/04/2026;Pix;100,00;150,00\n",
+			[]line{{"2026-04-01", "Pix", "outro", "100,00", ""}},
+		},
+		"spending that lowers a balance": {
+			"Data;Descrição;Valor;Saldo\n01/04/2026;Pão;10,00;90,00\n02/04/2026;Café;5,00;85,00\n",
+			[]line{
+				{"2026-04-01", "Pão", "outro", "-10,00", ""},
+				{"2026-04-02", "Café", "outro", "-5,00", ""},
+			},
+		},
+		"balance that explains nothing": {
+			"Data;Descrição;Valor;Saldo\n01/04/2026;Pão;10,00;\n02/04/2026;Café;5,00;85,00\n",
+			[]line{
+				{"2026-04-01", "Pão", "outro", "-10,00", ""},
+				{"2026-04-02", "Café", "outro", "-5,00", ""},
+			},
+		},
 		"sum with another word": {
 			"Data;Descrição;Categoria;Valor\n01/04/2026;Pão;Outro;5,00\n;Soma;;5,00\nTotais;;;5,00\n",
 			[]line{{"2026-04-01", "Pão", "outro", "-5,00", ""}},

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/AF2B/fintrack-domain/flow"
+	"github.com/AF2B/fintrack-domain/money"
 	"github.com/AF2B/fintrack-domain/table"
 )
 
@@ -104,6 +105,8 @@ func (l *layout) learn(sheet *table.Sheet) {
 		l.signs = byCard
 	case l.hasNegative():
 		l.signs = byMinus
+	case l.balanceRises(sheet):
+		l.signs = byMinus // it would have one, had anything gone out
 	case l.has(directionColumn):
 		l.signs = byWord // no word is known, so every line reports it
 	default:
@@ -139,6 +142,57 @@ func (l *layout) hasNegative() bool {
 		amount, valid := l.amounts.Parse(l.cell(&row, amountColumn))
 		return valid && amount < 0
 	})
+}
+
+// balanceRises tells whether each amount was added to the balance of the line
+// before, or of the line after when the newest comes first. False when the sheet
+// has no balance, or when it could also have been taken away.
+func (l *layout) balanceRises(sheet *table.Sheet) bool {
+	if !l.has(balanceColumn) {
+		return false
+	}
+	balances := sheet.AmountsOf(l.positions[balanceColumn])
+	lines := make([]balanced, 0, len(l.rows))
+	for index := range l.rows {
+		// A line without an amount, such as the balance of before, adds nothing.
+		amount, _ := l.amounts.Parse(l.cell(&l.rows[index], amountColumn))
+		if balance, valid := balances.Parse(l.cell(&l.rows[index], balanceColumn)); valid {
+			lines = append(lines, balanced{amount: amount, balance: balance})
+		}
+	}
+	oldestFirst := follows(lines, func(before, after balanced) (balance, change money.Cents) {
+		return after.balance - before.balance, after.amount
+	})
+	newestFirst := follows(lines, func(before, after balanced) (balance, change money.Cents) {
+		return before.balance - after.balance, before.amount
+	})
+	return (oldestFirst.rises || newestFirst.rises) && !oldestFirst.falls && !newestFirst.falls
+}
+
+// balanced is a line with the balance that it left.
+type balanced struct{ amount, balance money.Cents }
+
+// trend tells what every line of a sheet did to the balance.
+type trend struct{ rises, falls bool }
+
+// follows compares each line with the next one.
+//
+// Parameters:
+//   - lines: lines in the order of the sheet
+//   - compare: how much the balance changed, and the amount that should explain it
+func follows(
+	lines []balanced,
+	compare func(before, after balanced) (balance, change money.Cents),
+) trend {
+	hasChange := false
+	found := trend{rises: true, falls: true}
+	for index := 1; index < len(lines); index++ {
+		balance, change := compare(lines[index-1], lines[index])
+		hasChange = hasChange || change != 0
+		found.rises = found.rises && balance == change
+		found.falls = found.falls && balance == -change
+	}
+	return trend{rises: hasChange && found.rises, falls: hasChange && found.falls}
 }
 
 // directionOf returns zero, which no entry accepts, for what names no direction.

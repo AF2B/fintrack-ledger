@@ -23,6 +23,7 @@ const (
 	creditColumn
 	debitColumn
 	noteColumn
+	balanceColumn
 	columnCount
 )
 
@@ -69,6 +70,7 @@ var columnNames = [columnCount][]string{
 		"notas", "nota", "observacao", "observacoes", "obs", "anotacao", "anotacoes", "comentario",
 		"comentarios", "note", "notes",
 	},
+	balanceColumn: {"saldo", "saldo do dia", "saldo dia", "saldo apos lancamento", "saldo atual", "balance"},
 }
 
 // directionWords tells the direction of what people write in a cell.
