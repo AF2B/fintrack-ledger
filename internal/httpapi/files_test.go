@@ -59,6 +59,31 @@ func TestExportedMonthCanBeImported(t *testing.T) {
 	require.Equal(t, "Ração", archived[0].Description)
 }
 
+func TestImportedEntriesGoToTheAccountThatTheFileNames(t *testing.T) {
+	person := newPerson(t)
+	bank := person.createAccount("Banco", 10000)
+	file := map[string][]byte{"casa.csv": []byte("Data;Descrição;Valor;Conta\n" +
+		"10/04/2026;Mercado;-25,00;banco\n" +
+		"11/04/2026;Feira;-1,00;Nubank\n")}
+	type line struct{ Account, Note string }
+	want := []line{{Account: bank}, {Note: "Conta no arquivo: Nubank"}}
+
+	reviewed := read[struct{ Entries []line }](t, person.uploadTo("/transactions/review", http.StatusOK, file))
+	require.Equal(t, want, reviewed.Entries)
+	require.Equal(t, map[string]int{"Banco": 10000}, person.balances(), "a review records nothing")
+
+	stranger := read[struct{ Entries []line }](
+		t, person.another().uploadTo("/transactions/review", http.StatusOK, file),
+	)
+	require.Empty(t, stranger.Entries[0].Account)
+
+	person.upload(http.StatusNoContent, file)
+	person.upload(http.StatusNoContent, file)
+	require.Equal(t, map[string]int{"Banco": 7500}, person.balances(), "the second one replaces the first")
+	archived := read[[]line](t, person.call(http.MethodGet, "/archives/transactions", nil, http.StatusOK))
+	require.ElementsMatch(t, want, archived)
+}
+
 func TestImportIsAllOrNothing(t *testing.T) {
 	person := newPerson(t)
 	person.call(http.MethodPost, "/transactions", entry("x", "outro", "saida", 1, today), http.StatusCreated)

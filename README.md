@@ -77,6 +77,10 @@ flowchart TD
   compared --> chosen(["The person chooses, and sends them to /transactions/batch"])
 ```
 
+A column with the name of an account, such as "Conta", puts each line in the account
+with that name. The name of an account that the person does not have stays in the note,
+and the entry has none. A number, which banks write there, is left out.
+
 A line repeats an entry when the day, the direction and the amount are the same:
 the bank and the person rarely use the same words. Each entry is repeated only
 once by a file, since two coffees of the same price are two entries.

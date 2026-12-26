@@ -46,7 +46,7 @@ func FuzzWrittenFileReadsBack(f *testing.F) {
 
 		var file bytes.Buffer
 		require.NoError(t, sheet.Write(&file, []ledger.Transaction{{Entry: *normalized}}, categories, nil))
-		entries, err := sheet.Read(file.Bytes(), fileName, categories, noSuggestions)
+		entries, err := sheet.Read(file.Bytes(), fileName, categories, nil, noSuggestions)
 
 		require.NoError(t, err)
 		require.Equal(t, []ledger.Entry{*normalized}, entries)
@@ -73,7 +73,7 @@ func TestReadAcceptsFilesTypedByHand(t *testing.T) {
 		[]any{"10", "Entrada", "Outro", "Pix", "2026-04-16"},
 	)
 
-	entries, err := sheet.Read(file.Bytes(), fileName, ledger.AllCategories(nil), noSuggestions)
+	entries, err := sheet.Read(file.Bytes(), fileName, ledger.AllCategories(nil), nil, noSuggestions)
 
 	require.NoError(t, err)
 	require.Len(t, entries, 2)
@@ -94,7 +94,7 @@ func TestReadFollowsTheDateSystemOfTheFile(t *testing.T) {
 		content, err := file.WriteToBuffer()
 		require.NoError(t, err)
 
-		entries, err := sheet.Read(content.Bytes(), fileName, ledger.AllCategories(nil), noSuggestions)
+		entries, err := sheet.Read(content.Bytes(), fileName, ledger.AllCategories(nil), nil, noSuggestions)
 
 		require.NoError(t, err)
 		require.Equal(t, "2026-04-15", entries[0].Date.String())
@@ -110,7 +110,7 @@ func TestReadReportsEveryProblem(t *testing.T) {
 		[]any{"2026-04-01", "", "", "?", 1.005},
 	)
 
-	_, err := sheet.Read(file.Bytes(), fileName, ledger.AllCategories(nil), noSuggestions)
+	_, err := sheet.Read(file.Bytes(), fileName, ledger.AllCategories(nil), nil, noSuggestions)
 
 	require.ErrorIs(t, err, ledger.ErrInvalid)
 	for _, problem := range []string{
@@ -130,7 +130,7 @@ func TestReadRefusesOtherFiles(t *testing.T) {
 	}
 	for name, file := range tests {
 		t.Run(name, func(t *testing.T) {
-			_, err := sheet.Read(file.Bytes(), fileName, ledger.AllCategories(nil), noSuggestions)
+			_, err := sheet.Read(file.Bytes(), fileName, ledger.AllCategories(nil), nil, noSuggestions)
 			require.ErrorIs(t, err, ledger.ErrInvalid)
 		})
 	}
@@ -171,7 +171,79 @@ func TestTheFileNamesTheAccountOfEachEntry(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"Conta", "Banco"}, accounts[7][:2])
 
-	entries, err := sheet.Read(file.Bytes(), fileName, categories, noSuggestions)
+	entries, err := sheet.Read(
+		file.Bytes(), fileName, categories, []ledger.AccountBalance{bank}, noSuggestions,
+	)
 	require.NoError(t, err)
-	require.Equal(t, []ledger.Entry{entry, entry}, entries, "the account is chosen again on the way in")
+	require.Equal(t, []ledger.Entry{inBank, entry}, entries)
+}
+
+func TestReadFindsTheAccountByName(t *testing.T) {
+	current, removed := account("Itaú", false), account("Itaú", true)
+	plain, old := account("Itau", false), account("Banco velho", true)
+	accounts := []ledger.AccountBalance{removed, current, plain, old}
+
+	tests := []struct {
+		name string
+		cell string
+		want uuid.UUID
+		note string
+	}{
+		{"same name", "Itaú", current.ID, "obs"},
+		{"other case and spaces", " ITAÚ ", current.ID, "obs"},
+		{"exact name before the one without accents", "itau", plain.ID, "obs"},
+		{"removed account", "banco velho", old.ID, "obs"},
+		{"other punctuation", "Banco-Velho", old.ID, "obs"},
+		{"none", "", uuid.Nil, "obs"},
+		{"unknown", "Nubank", uuid.Nil, "obs · Conta no arquivo: Nubank"},
+		{"number that a bank writes", "12345-X", uuid.Nil, "obs"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			content := "Data;Descrição;Valor;Conta;Obs\n10/04/2026;Mercado;-1;" + test.cell + ";obs\n"
+
+			entries, err := sheet.Read(
+				[]byte(content), fileName, ledger.AllCategories(nil), accounts, noSuggestions,
+			)
+
+			require.NoError(t, err)
+			require.Len(t, entries, 1)
+			require.Equal(t, test.want, entries[0].Account)
+			require.Equal(t, test.note, entries[0].Note)
+		})
+	}
+}
+
+func FuzzAccountReadsBack(f *testing.F) {
+	f.Add("Banco")
+	f.Add("12345-X")
+	f.Add("=1+1")
+	f.Add("🏦")
+	f.Fuzz(func(t *testing.T, name string) {
+		input, err := ledger.AccountInput{Name: printable(name)}.Normalized()
+		if err != nil {
+			return
+		}
+		accounts := []ledger.AccountBalance{account("Outra conta", false), account(input.Name, false)}
+		day, err := calendar.ParseDate("2026-04-10")
+		require.NoError(t, err)
+		written := ledger.Entry{
+			Description: "x", Category: category.Other, Direction: flow.Expense, Amount: 1, Date: day,
+			Account: accounts[1].ID,
+		}
+		categories := ledger.AllCategories(nil)
+
+		var file bytes.Buffer
+		require.NoError(t, sheet.Write(&file, []ledger.Transaction{{Entry: written}}, categories, accounts))
+		entries, err := sheet.Read(file.Bytes(), fileName, categories, accounts, noSuggestions)
+
+		require.NoError(t, err)
+		if input.Name != accounts[0].Name {
+			require.Equal(t, []ledger.Entry{written}, entries)
+		}
+	})
+}
+
+func account(name string, isRemoved bool) ledger.AccountBalance {
+	return ledger.AccountBalance{Name: name, ID: uuid.New(), Removed: isRemoved}
 }
