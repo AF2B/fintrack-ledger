@@ -182,8 +182,13 @@ func (r *reader) isTotal(row *table.Row) bool {
 	date := table.Fold(r.cell(row, dateColumn).Text)
 	description := table.Fold(r.cell(row, descriptionColumn).Text)
 	return slices.ContainsFunc(totalWords[:], func(word string) bool {
-		return strings.HasPrefix(date, word) || strings.HasPrefix(description, word)
+		return startsWith(date, word) || startsWith(description, word)
 	})
+}
+
+// startsWith compares a whole word: "totalpass" is not a total.
+func startsWith(folded, word string) bool {
+	return folded == word || strings.HasPrefix(folded, word+" ")
 }
 
 // readEntry leaves in zero what it cannot read: the rules of the entry then
