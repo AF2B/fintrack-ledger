@@ -104,7 +104,7 @@ leaves doubt goes to Outro.
 | `/accounts`, `POST /transactions/account` | where the money is, with what each account has today; moves several entries to one |
 | `GET /accounts/{id}/statements` | statements of a credit card: two closed, with what is left to pay and what is already scheduled, plus what is owed from before them, the open one and the next three |
 | `GET /accounts/{id}/statements/{day}` | what is in the statement that closes on that day, the newest 200, with the totals of all of it |
-| `/transfers` | money that moves between two accounts: neither income nor expense |
+| `/transfers` | money that moves between two accounts: neither income nor expense. `PUT` corrects one |
 | `/categories` | built-in and custom categories |
 | `GET /categories/suggestion` | category and direction that an entry with a `description` probably has: what the owner did before wins over what a word usually means. Both are `null` without a guess |
 | `/installment-plans` | purchases in installments: settle, anticipate, remove |
