@@ -24,13 +24,15 @@ const (
 // Filter narrows the entries of a month. A zero field accepts everything.
 type Filter struct {
 	// Search is a part of the description or of the note.
-	Search    string
-	Tag       string
-	Account   uuid.UUID
-	Category  category.ID
-	Direction flow.Direction
-	From      calendar.Date
-	To        calendar.Date
+	Search  string
+	Tag     string
+	Account uuid.UUID
+	// WithoutAccount accepts only what is in no account.
+	WithoutAccount bool
+	Category       category.ID
+	Direction      flow.Direction
+	From           calendar.Date
+	To             calendar.Date
 }
 
 // Summary totals a set of entries. Sums cannot overflow: see [money.MaxAmount].
@@ -110,6 +112,7 @@ func (f *Filter) accepts(entry *Entry, search string) bool {
 		(f.Category == category.ID{} || f.Category == entry.Category) &&
 		(f.Tag == "" || containsTag(entry.Tags(), f.Tag)) &&
 		(f.Account == uuid.Nil || f.Account == entry.Account) &&
+		(!f.WithoutAccount || entry.Account == uuid.Nil) &&
 		(f.Direction == 0 || f.Direction == entry.Direction) &&
 		(f.From.IsZero() || entry.Date.Compare(f.From) >= 0) &&
 		(f.To.IsZero() || entry.Date.Compare(f.To) <= 0)

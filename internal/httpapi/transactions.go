@@ -16,9 +16,11 @@ import (
 )
 
 const (
-	searchQuery    = "search"
-	tagQuery       = "tag"
-	accountQuery   = "account"
+	searchQuery  = "search"
+	tagQuery     = "tag"
+	accountQuery = "account"
+	// noAccount asks for the entries that are in no account.
+	noAccount      = "none"
 	categoryQuery  = "category"
 	directionQuery = "direction"
 	fromQuery      = "from"
@@ -170,19 +172,29 @@ func readEntry(r *http.Request) (*ledger.Entry, error) {
 	return entry.Normalized()
 }
 
+// parseAccount accepts the word that stands for the absence of an account.
+func parseAccount(value string) (uuid.UUID, error) {
+	if value == noAccount {
+		return uuid.Nil, nil
+	}
+	return uuid.Parse(value)
+}
+
 func readFilter(r *http.Request) (*ledger.Filter, error) {
 	categoryID, categoryErr := optionalQuery(r, categoryQuery, category.Parse)
-	account, accountErr := optionalQuery(r, accountQuery, uuid.Parse)
+	withoutAccount := r.URL.Query().Get(accountQuery) == noAccount
+	account, accountErr := optionalQuery(r, accountQuery, parseAccount)
 	direction, directionErr := optionalQuery(r, directionQuery, flow.Parse)
 	from, fromErr := optionalQuery(r, fromQuery, calendar.ParseDate)
 	to, toErr := optionalQuery(r, toQuery, calendar.ParseDate)
 	return &ledger.Filter{
-		Search:    r.URL.Query().Get(searchQuery),
-		Tag:       r.URL.Query().Get(tagQuery),
-		Category:  categoryID,
-		Account:   account,
-		Direction: direction,
-		From:      from,
-		To:        to,
+		Search:         r.URL.Query().Get(searchQuery),
+		Tag:            r.URL.Query().Get(tagQuery),
+		Category:       categoryID,
+		Account:        account,
+		WithoutAccount: withoutAccount,
+		Direction:      direction,
+		From:           from,
+		To:             to,
 	}, errors.Join(categoryErr, accountErr, directionErr, fromErr, toErr)
 }
