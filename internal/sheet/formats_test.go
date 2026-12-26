@@ -282,3 +282,15 @@ func TestStatementOfABankKeepsTheDirection(t *testing.T) {
 	require.Equal(t, "2026-04-10", entries[0].Date.String())
 	require.Equal(t, "PIX JOANA", entries[0].Description)
 }
+
+// Without a sign in the whole file, only the type tells what went out.
+func TestStatementOfABankWithoutSigns(t *testing.T) {
+	content := "<OFX><STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260410<TRNAMT>1.050,10<MEMO>ALUGUEL</STMTTRN></OFX>"
+
+	entries, err := sheet.Read([]byte(content), "banco.ofx", ledger.AllCategories(nil), noSuggestions)
+
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.Equal(t, flow.Expense, entries[0].Direction)
+	require.Equal(t, money.Cents(105010), entries[0].Amount)
+}
