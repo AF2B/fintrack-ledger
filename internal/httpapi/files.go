@@ -73,7 +73,7 @@ func (a *api) handleArchived(w http.ResponseWriter, r *http.Request, owner ledge
 
 // handleImport archives every file of the request, or none of them.
 func (a *api) handleImport(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
-	files, err := a.readFiles(r, owner)
+	files, _, err := a.readFiles(r, owner)
 	if err != nil {
 		return err
 	}
@@ -101,27 +101,30 @@ func checkNames(files []ledger.ImportedFile) error {
 }
 
 // readFiles reads every file of the request, so that all the problems are
-// reported at once.
-func (a *api) readFiles(r *http.Request, owner ledger.OwnerID) ([]ledger.ImportedFile, error) {
+// reported at once. It also returns the accounts that their lines were compared with.
+func (a *api) readFiles(
+	r *http.Request,
+	owner ledger.OwnerID,
+) ([]ledger.ImportedFile, []ledger.AccountBalance, error) {
 	// The whole body fits in memory: it is already limited.
 	if err := r.ParseMultipartForm(maxFileBytes); err != nil { //nolint:gosec // see limitBody
-		return nil, fmt.Errorf("%w: %w", errInvalidBody, err)
+		return nil, nil, fmt.Errorf("%w: %w", errInvalidBody, err)
 	}
 	headers := r.MultipartForm.File[filesField]
 	if len(headers) == 0 {
-		return nil, &ledger.FieldError{Field: filesField}
+		return nil, nil, &ledger.FieldError{Field: filesField}
 	}
 	categories, err := a.allCategories(r.Context(), owner)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	uses, err := a.store.CategoryUses(r.Context(), owner)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	accounts, err := a.store.Accounts(r.Context(), owner, a.today())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	suggestions := ledger.NewSuggestions(uses, categories)
 
@@ -132,7 +135,7 @@ func (a *api) readFiles(r *http.Request, owner ledger.OwnerID) ([]ledger.Importe
 		problems = append(problems, err)
 		files = append(files, ledger.ImportedFile{Name: fileName(header), Entries: entries})
 	}
-	return files, errors.Join(problems...)
+	return files, accounts, errors.Join(problems...)
 }
 
 func readFile(

@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -57,18 +58,28 @@ type movementKey struct {
 // Parameters:
 //   - files: files whose entries are already normalized
 //   - stored: every entry of the months that the files touch
+//   - accounts: every account of the owner, removed ones included
 //
 // It returns the entries of every file, sorted by day.
-func ReviewFiles(files []ImportedFile, stored []Transaction) []ReviewedEntry {
+func ReviewFiles(
+	files []ImportedFile,
+	stored []Transaction,
+	accounts []AccountBalance,
+) []ReviewedEntry {
 	size := 0
 	for index := range files {
 		size += len(files[index].Entries)
 	}
 	closed := make(map[calendar.Month]bool)
 	seen := make(map[movementKey][]known, len(stored)+size)
+	current := currentAccounts(accounts)
 	for index := range stored {
 		closed[stored[index].Date.Month()] = stored[index].Archived
-		remember(seen, &stored[index].Entry)
+		entry := stored[index].Entry
+		if account, exists := current[entry.Account]; exists {
+			entry.Account = account
+		}
+		remember(seen, &entry)
 	}
 
 	reviewed := make([]ReviewedEntry, 0, size)
@@ -83,6 +94,16 @@ func ReviewFiles(files []ImportedFile, stored []Transaction) []ReviewedEntry {
 		return left.Date.Compare(right.Date)
 	})
 	return reviewed
+}
+
+// currentAccounts tells which account a file means with the name of each one.
+func currentAccounts(accounts []AccountBalance) map[uuid.UUID]uuid.UUID {
+	byName := AccountsByName(accounts)
+	current := make(map[uuid.UUID]uuid.UUID, len(accounts))
+	for index := range accounts {
+		current[accounts[index].ID] = byName[strings.ToLower(accounts[index].Name)]
+	}
+	return current
 }
 
 // markRepeated pairs the entries that also have the same description first, so

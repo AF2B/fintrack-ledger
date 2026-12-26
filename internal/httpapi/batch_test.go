@@ -109,3 +109,20 @@ func TestBatchIsAllOrNothing(t *testing.T) {
 	person.callOnce(http.MethodPost, "/transactions/batch", "x", object{"entries": []object{good}}, http.StatusBadRequest)
 	person.call(http.MethodPost, "/transactions/batch", object{"nope": 1}, http.StatusBadRequest)
 }
+
+// The month file only has the name of the account, which now belongs to another one.
+func TestReviewKnowsAnAccountThatWasCreatedAgain(t *testing.T) {
+	person := newPerson(t)
+	spent := entry("Feira", "mercado", "saida", 9000, "2026-04-11")
+	spent["account"] = person.createAccount("Banco", 0)
+	person.call(http.MethodPost, "/transactions", spent, http.StatusCreated)
+	person.call(http.MethodDelete, "/accounts/"+spent["account"].(string), nil, http.StatusNoContent)
+	person.createAccount("banco", 0)
+	file := person.call(http.MethodGet, "/months/2026-04/export", nil, http.StatusOK)
+
+	body := read[struct{ Entries []reviewedLine }](t, person.uploadTo(
+		"/transactions/review", http.StatusOK, map[string][]byte{"abril.xlsx": file},
+	))
+
+	require.Equal(t, "Feira", body.Entries[0].Repeats)
+}

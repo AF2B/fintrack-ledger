@@ -153,14 +153,13 @@ type accountFinder struct {
 
 func newAccountFinder(accounts []ledger.AccountBalance) accountFinder {
 	finder := accountFinder{
-		byName: make(map[string]uuid.UUID, len(accounts)),
+		byName: ledger.AccountsByName(accounts),
 		byKey:  make(map[string]uuid.UUID, len(accounts)),
 	}
 	// A removed account gives way to a current one with the same name.
 	for _, isRemoved := range [...]bool{false, true} {
 		for index := range accounts {
 			if known := &accounts[index].Account; known.Removed == isRemoved {
-				addOnce(finder.byName, strings.ToLower(known.Name), known.ID)
 				addOnce(finder.byKey, nameKey(known.Name), known.ID)
 			}
 		}
