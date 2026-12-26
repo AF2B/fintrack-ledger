@@ -11,7 +11,6 @@ import (
 
 	"github.com/AF2B/fintrack-domain/calendar"
 	"github.com/AF2B/fintrack-domain/flow"
-	"github.com/AF2B/fintrack-domain/money"
 
 	"github.com/AF2B/fintrack-ledger/internal/ledger"
 )
@@ -35,7 +34,10 @@ SELECT ` + accountColumns + `, (initial_cents
     + (SELECT coalesce(sum(CASE to_account_id WHEN accounts.id THEN amount_cents ELSE -amount_cents END), 0)
        FROM transfers
        WHERE owner_id = $1 AND accounts.id IN (from_account_id, to_account_id) AND occurred_on <= $2)
-)::bigint
+)::bigint,
+    (SELECT coalesce(sum(amount_cents), 0)
+     FROM transfers
+     WHERE owner_id = $1 AND to_account_id = accounts.id AND occurred_on > $2)::bigint
 FROM accounts
 WHERE owner_id = $1
 ORDER BY lower(name), id`
@@ -73,7 +75,7 @@ ORDER BY occurred_on, id`
 // Parameters:
 //   - ctx: bounds the read
 //   - owner: person the accounts belong to
-//   - today: last day that the balances count
+//   - today: last day that the balances count; later transfers are scheduled
 func (s *Store) Accounts(
 	ctx context.Context,
 	owner ledger.OwnerID,
@@ -84,9 +86,9 @@ func (s *Store) Accounts(
 		return nil, fmt.Errorf("query accounts: %w", err)
 	}
 	accounts, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ledger.AccountBalance, error) {
-		var balance money.Cents
-		account, err := scanAccountWith(row, &balance)
-		return ledger.AccountBalance{Account: account, Balance: balance}, err
+		var position ledger.Position
+		account, err := scanAccountWith(row, &position.Balance, &position.Scheduled)
+		return ledger.AccountBalance{Account: account, Position: position}, err
 	})
 	if err != nil {
 		return nil, fmt.Errorf("read accounts: %w", err)

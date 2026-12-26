@@ -113,7 +113,7 @@ type StatementDue struct {
 	Overdue   bool          `json:"overdue"`
 }
 
-// UpcomingStatements lists the closed statements that still need money and are due
+// UpcomingStatements lists the closed statements that still need a payment and are due
 // until [UpcomingDays] after today, by day. An overdue one stays until it is paid or
 // is too old for [Card.Statements].
 //
@@ -138,7 +138,7 @@ func UpcomingStatements(
 		if !account.HasStatements() {
 			continue
 		}
-		for _, statement := range account.Card.Statements(today, account.Balance, byAccount[account.ID]) {
+		for _, statement := range account.Card.Statements(today, account.Position, byAccount[account.ID]) {
 			if statement.Remaining > 0 && statement.DueOn.Compare(last) <= 0 {
 				due = append(due, StatementDue{
 					Account: account.ID, Name: account.Name, DueOn: statement.DueOn,

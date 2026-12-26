@@ -122,7 +122,7 @@ func (a *api) handleStatements(w http.ResponseWriter, r *http.Request, owner led
 	if err != nil {
 		return err
 	}
-	a.writeJSON(w, r, http.StatusOK, account.Card.Statements(today, account.Balance, entries))
+	a.writeJSON(w, r, http.StatusOK, account.Card.Statements(today, account.Position, entries))
 	return nil
 }
 

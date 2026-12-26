@@ -256,3 +256,23 @@ func TestAnOverdueStatementStaysUntilItIsPaid(t *testing.T) {
 	next = read[upcoming](t, person.call(http.MethodGet, "/transactions/upcoming", nil, http.StatusOK))
 	require.Len(t, next.Expenses, 1, "nobody pays the statement of a removed card")
 }
+
+func TestAScheduledPaymentIsNotAskedForAgain(t *testing.T) {
+	type statement struct {
+		Remaining int `json:"remaining_cents"`
+		Scheduled int `json:"scheduled_cents"`
+	}
+	person := newPerson(t)
+	card, bank := person.createCard("Cartão", 10, 17), person.createAccount("Banco", 1000)
+	person.call(http.MethodPost, "/transactions", entryIn(card, "saida", 300, "2026-04-05"), http.StatusCreated)
+	person.call(http.MethodPost, "/transfers", transfer(bank, card, 200, tomorrow), http.StatusNoContent)
+	person.call(http.MethodPost, "/transfers", transfer(card, bank, 70, tomorrow), http.StatusNoContent)
+
+	statements := read[[]statement](t, person.call(http.MethodGet, "/accounts/"+card+"/statements", nil, http.StatusOK))
+	require.Equal(t, statement{Remaining: 100, Scheduled: 200}, statements[1])
+	require.Equal(t, map[string]int{"Banco": 1000, "Cartão": -300}, person.balances(), "nothing has moved yet")
+
+	person.call(http.MethodPost, "/transfers", transfer(bank, card, 100, tomorrow), http.StatusNoContent)
+	next := read[struct{ Statements []object }](t, person.call(http.MethodGet, "/transactions/upcoming", nil, http.StatusOK))
+	require.Empty(t, next.Statements)
+}

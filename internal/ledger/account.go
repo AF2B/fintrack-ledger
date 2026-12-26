@@ -33,8 +33,14 @@ type Account struct {
 // AccountBalance is an account with what it has today.
 type AccountBalance struct {
 	Account
+	Position
+}
 
+// Position is the money of an account.
+type Position struct {
 	Balance money.Cents `json:"balance_cents"`
+	// Scheduled is what transfers after today bring. The balance does not have it.
+	Scheduled money.Cents `json:"-"`
 }
 
 // HasStatements reports whether the entries are paid by statement. A removed card
