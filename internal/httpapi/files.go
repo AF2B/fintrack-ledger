@@ -119,12 +119,16 @@ func (a *api) readFiles(r *http.Request, owner ledger.OwnerID) ([]ledger.Importe
 	if err != nil {
 		return nil, err
 	}
+	accounts, err := a.store.Accounts(r.Context(), owner, a.today())
+	if err != nil {
+		return nil, err
+	}
 	suggestions := ledger.NewSuggestions(uses, categories)
 
 	files := make([]ledger.ImportedFile, 0, len(headers))
 	problems := make([]error, 0, len(headers))
 	for _, header := range headers {
-		entries, err := readFile(header, categories, suggestions)
+		entries, err := readFile(header, categories, accounts, suggestions)
 		problems = append(problems, err)
 		files = append(files, ledger.ImportedFile{Name: fileName(header), Entries: entries})
 	}
@@ -134,6 +138,7 @@ func (a *api) readFiles(r *http.Request, owner ledger.OwnerID) ([]ledger.Importe
 func readFile(
 	header *multipart.FileHeader,
 	categories []ledger.Category,
+	accounts []ledger.AccountBalance,
 	suggestions *ledger.Suggestions,
 ) (entries []ledger.Entry, err error) {
 	content, err := header.Open()
@@ -145,7 +150,7 @@ func readFile(
 	if err != nil {
 		return nil, fmt.Errorf("read file: %w", err)
 	}
-	return sheet.Read(whole, fileName(header), categories, suggestions)
+	return sheet.Read(whole, fileName(header), categories, accounts, suggestions)
 }
 
 // fileName keeps the last part of the name, cut to a sane size.

@@ -156,7 +156,7 @@ func TestReadFilesOfOthers(t *testing.T) {
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			entries, err := sheet.Read([]byte(test.content), fileName, ledger.AllCategories(nil), noSuggestions)
+			entries, err := sheet.Read([]byte(test.content), fileName, ledger.AllCategories(nil), nil, noSuggestions)
 			require.NoError(t, err)
 			require.Equal(t, test.want, linesOf(entries))
 		})
@@ -168,7 +168,7 @@ func TestReadOldExcelWithASheetForEachMonth(t *testing.T) {
 	content, err := os.ReadFile("testdata/months.xls")
 	require.NoError(t, err)
 
-	entries, err := sheet.Read(content, "months.xls", ledger.AllCategories(nil), noSuggestions)
+	entries, err := sheet.Read(content, "months.xls", ledger.AllCategories(nil), nil, noSuggestions)
 
 	require.NoError(t, err)
 	require.Equal(t, []line{
@@ -183,7 +183,7 @@ func TestReadTellsWhichSheetHasTheProblem(t *testing.T) {
 	content, err := os.ReadFile("testdata/problems.xls")
 	require.NoError(t, err)
 
-	_, err = sheet.Read(content, "problems.xls", ledger.AllCategories(nil), noSuggestions)
+	_, err = sheet.Read(content, "problems.xls", ledger.AllCategories(nil), nil, noSuggestions)
 
 	require.ErrorContains(t, err, "problems.xls (Fevereiro) line 2: Data")
 }
@@ -193,7 +193,7 @@ func TestReadPrefersTheCategoryOfTheOwner(t *testing.T) {
 	uber := ledger.Category{ID: category.Custom(uuid.New()), Label: "Uber"}
 
 	entries, err := sheet.Read([]byte("Data;Categoria;Valor\n01/04/2026;uber;1\n02/04/2026;gasolina;2\n"),
-		fileName, ledger.AllCategories([]ledger.Category{uber}), noSuggestions)
+		fileName, ledger.AllCategories([]ledger.Category{uber}), nil, noSuggestions)
 
 	require.NoError(t, err)
 	require.Equal(t, uber.ID, entries[0].Category)
@@ -216,7 +216,7 @@ func TestReadNeverGuessesInSilence(t *testing.T) {
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			_, err := sheet.Read([]byte(test.content), fileName, ledger.AllCategories(nil), noSuggestions)
+			_, err := sheet.Read([]byte(test.content), fileName, ledger.AllCategories(nil), nil, noSuggestions)
 			require.ErrorIs(t, err, ledger.ErrInvalid)
 			require.ErrorContains(t, err, test.problem)
 		})
@@ -230,7 +230,7 @@ func FuzzReadOnlyReturnsValidEntries(f *testing.F) {
 	f.Add("Data;Entrada;Saída\n01/04/2026;1;\n")
 	categories := ledger.AllCategories(nil)
 	f.Fuzz(func(t *testing.T, content string) {
-		entries, err := sheet.Read([]byte(content), fileName, categories, noSuggestions)
+		entries, err := sheet.Read([]byte(content), fileName, categories, nil, noSuggestions)
 		if err != nil {
 			require.ErrorIs(t, err, ledger.ErrInvalid)
 			return
@@ -250,7 +250,7 @@ func BenchmarkRead(b *testing.B) {
 	categories := ledger.AllCategories(nil)
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := sheet.Read(content, fileName, categories, noSuggestions); err != nil {
+		if _, err := sheet.Read(content, fileName, categories, nil, noSuggestions); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -275,7 +275,7 @@ func linesOf(entries []ledger.Entry) []line {
 func TestStatementOfABankKeepsTheDirection(t *testing.T) {
 	content := "OFXHEADER:100\n<OFX><STMTTRN><DTPOSTED>20260410<TRNAMT>10.50<MEMO>PIX JOANA</STMTTRN></OFX>"
 
-	entries, err := sheet.Read([]byte(content), "banco.ofx", ledger.AllCategories(nil), noSuggestions)
+	entries, err := sheet.Read([]byte(content), "banco.ofx", ledger.AllCategories(nil), nil, noSuggestions)
 
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
@@ -292,7 +292,7 @@ func TestTheSignOfASumDoesNotCount(t *testing.T) {
 		"without a day": ";Saldo;-15,00\n", "total": ";Total;-15,00\n", "with a day": "11/04/2026;Saldo do dia;-15,00\n",
 	} {
 		t.Run(name, func(t *testing.T) {
-			entries, err := sheet.Read([]byte(purchases+sum), fileName, ledger.AllCategories(nil), noSuggestions)
+			entries, err := sheet.Read([]byte(purchases+sum), fileName, ledger.AllCategories(nil), nil, noSuggestions)
 			require.NoError(t, err)
 			require.Len(t, entries, 2)
 			require.Equal(t, flow.Expense, entries[0].Direction)
@@ -306,7 +306,7 @@ func TestALongDescriptionGoesToTheNote(t *testing.T) {
 	long := strings.Repeat("ç", ledger.MaxDescriptionLength+30)
 	read := func(description, note string) ledger.Entry {
 		entries, err := sheet.Read([]byte("Data;Descrição;Valor;Obs\n10/04/2026;"+description+";-1;"+note+"\n"),
-			fileName, ledger.AllCategories(nil), noSuggestions)
+			fileName, ledger.AllCategories(nil), nil, noSuggestions)
 		require.NoError(t, err)
 		return entries[0]
 	}
@@ -323,7 +323,7 @@ func TestALongDescriptionGoesToTheNote(t *testing.T) {
 func TestStatementOfABankWithoutSigns(t *testing.T) {
 	content := "<OFX><STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260410<TRNAMT>1.050,10<MEMO>ALUGUEL</STMTTRN></OFX>"
 
-	entries, err := sheet.Read([]byte(content), "banco.ofx", ledger.AllCategories(nil), noSuggestions)
+	entries, err := sheet.Read([]byte(content), "banco.ofx", ledger.AllCategories(nil), nil, noSuggestions)
 
 	require.NoError(t, err)
 	require.Len(t, entries, 1)

@@ -3,6 +3,8 @@ package sheet
 import (
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/AF2B/fintrack-domain/category"
 	"github.com/AF2B/fintrack-domain/flow"
 	"github.com/AF2B/fintrack-domain/table"
@@ -24,6 +26,7 @@ const (
 	debitColumn
 	noteColumn
 	balanceColumn
+	accountColumn
 	columnCount
 )
 
@@ -71,6 +74,9 @@ var columnNames = [columnCount][]string{
 		"comentarios", "note", "notes",
 	},
 	balanceColumn: {"saldo", "saldo do dia", "saldo dia", "saldo apos lancamento", "saldo atual", "balance"},
+	accountColumn: {
+		"conta", "nome da conta", "conta bancaria", "conta cartao", "conta ou cartao", "account", "account name",
+	},
 }
 
 // directionWords tells the direction of what people write in a cell.
@@ -139,6 +145,43 @@ func wordsOf[T comparable](lists map[T][]string) map[string]T {
 	return meanings
 }
 
+// accountFinder finds the account that a cell names.
+type accountFinder struct {
+	byName map[string]uuid.UUID // two accounts may only differ in an accent
+	byKey  map[string]uuid.UUID
+}
+
+func newAccountFinder(accounts []ledger.AccountBalance) accountFinder {
+	finder := accountFinder{
+		byName: make(map[string]uuid.UUID, len(accounts)),
+		byKey:  make(map[string]uuid.UUID, len(accounts)),
+	}
+	// A removed account gives way to a current one with the same name.
+	for _, isRemoved := range [...]bool{false, true} {
+		for index := range accounts {
+			if known := &accounts[index].Account; known.Removed == isRemoved {
+				addOnce(finder.byName, strings.ToLower(known.Name), known.ID)
+				addOnce(finder.byKey, nameKey(known.Name), known.ID)
+			}
+		}
+	}
+	return finder
+}
+
+func (f *accountFinder) find(name string) (uuid.UUID, bool) {
+	if found, exists := f.byName[strings.ToLower(strings.TrimSpace(name))]; exists {
+		return found, true
+	}
+	found, exists := f.byKey[nameKey(name)]
+	return found, exists
+}
+
+func addOnce(known map[string]uuid.UUID, name string, id uuid.UUID) {
+	if _, taken := known[name]; !taken {
+		known[name] = id
+	}
+}
+
 // categoryFinder finds the category that a cell names.
 type categoryFinder struct {
 	byName map[string]ledger.Category
@@ -152,7 +195,7 @@ func newCategoryFinder(categories []ledger.Category) categoryFinder {
 	}
 	for _, known := range categories {
 		finder.byID[known.ID.String()] = known
-		name := categoryKey(known.Label)
+		name := nameKey(known.Label)
 		// A removed category gives way to a current one with the same name.
 		if _, taken := finder.byName[name]; !taken || !known.Removed {
 			finder.byName[name] = known
@@ -164,7 +207,7 @@ func newCategoryFinder(categories []ledger.Category) categoryFinder {
 // find looks for the exact name first: what the person created wins over what a
 // word usually means.
 func (f *categoryFinder) find(name string) (ledger.Category, bool) {
-	if found, exists := f.byName[categoryKey(name)]; exists {
+	if found, exists := f.byName[nameKey(name)]; exists {
 		return found, true
 	}
 	if found, exists := f.byID[strings.ToLower(name)]; exists {
@@ -176,8 +219,8 @@ func (f *categoryFinder) find(name string) (ledger.Category, bool) {
 
 func (f *categoryFinder) other() ledger.Category { return f.byID[category.Other.String()] }
 
-// categoryKey keeps a name that has only symbols, such as an emoji.
-func categoryKey(label string) string {
+// nameKey keeps a name that has only symbols, such as an emoji.
+func nameKey(label string) string {
 	if folded := table.Fold(label); folded != "" {
 		return folded
 	}

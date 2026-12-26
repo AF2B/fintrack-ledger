@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
+
+	"github.com/google/uuid"
 
 	"github.com/AF2B/fintrack-domain/calendar"
 	"github.com/AF2B/fintrack-domain/flow"
@@ -29,7 +32,9 @@ const (
 	namelessEntry = "Lançamento"
 	// unknownCategoryNote keeps the category that the owner does not have.
 	unknownCategoryNote = "Categoria no arquivo: "
-	noteSeparator       = " · "
+	// unknownAccountNote keeps the account that the owner does not have.
+	unknownAccountNote = "Conta no arquivo: "
+	noteSeparator      = " · "
 )
 
 // reader holds what the lines of one sheet share.
@@ -38,6 +43,7 @@ type reader struct {
 
 	source      string
 	categories  *categoryFinder
+	accounts    *accountFinder
 	suggestions *ledger.Suggestions
 }
 
@@ -48,15 +54,18 @@ type reader struct {
 //   - content: content of the file
 //   - name: name of the file, to report its problems
 //   - categories: every category of the owner, found by name
+//   - accounts: every account of the owner, removed ones included, found by name
 //   - suggestions: find the category of a line that names none
 //
 // The file is refused as a whole: the error joins one [LineError] per problem. A
 // category that the owner does not have is not a problem: the entry goes to
-// the category of what fits nowhere else, and its note keeps the name.
+// the category of what fits nowhere else, and its note keeps the name. The note
+// also keeps the name of an unknown account, and the entry has none.
 func Read(
 	content []byte,
 	name string,
 	categories []ledger.Category,
+	accounts []ledger.AccountBalance,
 	suggestions *ledger.Suggestions,
 ) ([]ledger.Entry, error) {
 	sheets, err := table.Read(content)
@@ -68,7 +77,7 @@ func Read(
 		return nil, &LineError{File: name, Column: problemNoHeader}
 	}
 
-	finder := newCategoryFinder(categories)
+	knownCategories, knownAccounts := newCategoryFinder(categories), newAccountFinder(accounts)
 	size := 0
 	for _, found := range layouts {
 		size += len(found.rows)
@@ -76,7 +85,13 @@ func Read(
 	entries := make([]ledger.Entry, 0, size)
 	problems := make([]error, 0, len(layouts))
 	for index, found := range layouts {
-		lines := reader{layout: found, source: name, categories: &finder, suggestions: suggestions}
+		lines := reader{
+			layout:      found,
+			source:      name,
+			categories:  &knownCategories,
+			accounts:    &knownAccounts,
+			suggestions: suggestions,
+		}
 		if len(layouts) > 1 {
 			lines.source = fmt.Sprintf("%s (%s)", name, names[index])
 		}
@@ -199,6 +214,7 @@ func (r *reader) readEntry(row *table.Row) (*ledger.Entry, error) {
 		date = calendar.Date{}
 	}
 	found, note := r.categoryOf(row)
+	account, note := r.accountOf(row, note)
 	description, note := fitted(r.descriptionOf(row), note)
 	direction, amount := r.moneyOf(row, found.Income)
 	entry := &ledger.Entry{
@@ -208,6 +224,7 @@ func (r *reader) readEntry(row *table.Row) (*ledger.Entry, error) {
 		Amount:      amount,
 		Date:        date,
 		Note:        note,
+		Account:     account,
 	}
 	if r.cell(row, categoryColumn).Text == "" {
 		entry.Category = r.suggestions.For(entry.Description, direction)
@@ -270,6 +287,23 @@ func (r *reader) categoryOf(row *table.Row) (ledger.Category, string) {
 		return found, note
 	}
 	return r.categories.other(), withNote(note, unknownCategoryNote+name)
+}
+
+// accountOf returns the account of a line, or none, and its note. The note also
+// keeps the name of an account that the owner does not have, if it fits. A bank
+// writes the number of the account in every line: that is not a name to keep.
+func (r *reader) accountOf(row *table.Row, note string) (account uuid.UUID, kept string) {
+	name := r.cell(row, accountColumn).Text
+	if name == "" {
+		return uuid.Nil, note
+	}
+	if found, exists := r.accounts.find(name); exists {
+		return found, note
+	}
+	if first, _ := utf8.DecodeRuneInString(name); unicode.IsDigit(first) {
+		return uuid.Nil, note
+	}
+	return uuid.Nil, withNote(note, unknownAccountNote+name)
 }
 
 // moneyOf returns the direction and the amount of a line, or zero for what is
