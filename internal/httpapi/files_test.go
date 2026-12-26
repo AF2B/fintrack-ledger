@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/AF2B/fintrack-ledger/internal/ledger"
 )
 
 // upload archives files, by name, and checks the status.
@@ -71,6 +73,13 @@ func TestImportedEntriesGoToTheAccountThatTheFileNames(t *testing.T) {
 	reviewed := read[struct{ Entries []line }](t, person.uploadTo("/transactions/review", http.StatusOK, file))
 	require.Equal(t, want, reviewed.Entries)
 	require.Equal(t, map[string]int{"Banco": 10000}, person.balances(), "a review records nothing")
+	unknown := read[struct {
+		Entries []struct {
+			Account *ledger.UnknownAccount `json:"unknown_account"`
+		}
+	}](t, person.uploadTo("/transactions/review", http.StatusOK, file))
+	require.Nil(t, unknown.Entries[0].Account)
+	require.Equal(t, &ledger.UnknownAccount{Name: "Nubank"}, unknown.Entries[1].Account)
 
 	stranger := read[struct{ Entries []line }](
 		t, person.another().uploadTo("/transactions/review", http.StatusOK, file),

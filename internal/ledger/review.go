@@ -18,6 +18,17 @@ type ReviewedEntry struct {
 	Repeats string `json:"repeats,omitempty"`
 	// Closed tells that the month of the entry is closed: it cannot be recorded.
 	Closed bool `json:"closed"`
+	// Unknown is the account that the file names and the owner does not have. Most
+	// entries have none.
+	Unknown *UnknownAccount `json:"unknown_account,omitempty"`
+}
+
+// UnknownAccount is an account that only a file knows.
+type UnknownAccount struct {
+	Name string `json:"name"`
+	// Note is the one of the entry once the account exists: it no longer has to keep
+	// the name.
+	Note string `json:"note"`
 }
 
 // known is an entry that a line of a file may repeat.

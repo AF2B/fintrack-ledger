@@ -52,9 +52,15 @@ func (a *api) handleReview(w http.ResponseWriter, r *http.Request, owner ledger.
 	if err != nil {
 		return err
 	}
+	entries := ledger.ReviewFiles(files, stored)
+	for index := range entries {
+		if entries[index].Account == uuid.Nil {
+			entries[index].Unknown = sheet.UnknownAccount(entries[index].Note)
+		}
+	}
 	a.writeJSON(w, r, http.StatusOK, struct {
 		Entries []ledger.ReviewedEntry `json:"entries"`
-	}{ledger.ReviewFiles(files, stored)})
+	}{entries})
 	return nil
 }
 
