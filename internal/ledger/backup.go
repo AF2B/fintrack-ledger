@@ -3,6 +3,7 @@ package ledger
 import (
 	"errors"
 	"fmt"
+	"math"
 
 	"github.com/google/uuid"
 
@@ -170,5 +171,6 @@ func isPlaced(installment *Installment) bool {
 	return installment == nil ||
 		(installment.PlanID != uuid.Nil &&
 			installment.Number >= 1 &&
-			installment.Number <= installment.Count)
+			installment.Number <= installment.Count &&
+			installment.Count <= math.MaxInt32) // what the database keeps
 }
