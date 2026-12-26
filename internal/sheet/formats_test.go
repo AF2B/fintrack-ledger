@@ -208,6 +208,8 @@ func TestReadNeverGuessesInSilence(t *testing.T) {
 		"no known direction":  {"Data;Descrição;Tipo;Valor\n01/04/2026;x;PIX;1\n", "line 2: Tipo"},
 		"three decimals":      {header + "01/04/2026;x;Outro;Saída;;;1,005\n", "line 2: Valor"},
 		"day that is missing": {header + ";x;Outro;Saída;;;1\n", "line 2: Data"},
+		"not really a total":  {header + ";Totalpass;Outro;Saída;;;1\n", "line 2: Data"},
+		"not really a sum":    {header + ";Somar;Outro;Saída;;;1\n", "line 2: Data"},
 		"no amount":           {header + "01/04/2026;x;Outro;Saída;;;\n", "line 2: Valor"},
 		"no header":           {"a;b\n1;2\n", "uma coluna de data"},
 		"not a spreadsheet":   {"\x00\x01", "não é uma planilha"},
