@@ -12,6 +12,8 @@ import (
 )
 
 const (
+	// CouponMatchDays is how far from the purchase a bank may record it.
+	CouponMatchDays = 3
 	// maxCouponItems is more than any purchase has.
 	maxCouponItems = 1000
 	// maxQuantity and maxUnitPrice keep the price of a basket far from the limit of

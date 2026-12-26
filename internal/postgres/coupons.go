@@ -17,8 +17,6 @@ import (
 )
 
 const (
-	// matchDays is how far from the purchase a bank may record it.
-	matchDays = 3
 	// maxMatches is more than a person can tell apart.
 	maxMatches = 5
 	// expectedItems fits most purchases without growing.
@@ -145,7 +143,7 @@ func (s *Store) MatchCoupon(
 		return nil, fmt.Errorf("read entry of the coupon: %w", err)
 	}
 	rows, err = s.pool.Query(ctx, selectSimilar,
-		uuid.UUID(owner), int64(total), flow.Expense.String(), date.Time(), matchDays, maxMatches)
+		uuid.UUID(owner), int64(total), flow.Expense.String(), date.Time(), ledger.CouponMatchDays, maxMatches)
 	if err != nil {
 		return nil, fmt.Errorf("query similar entries: %w", err)
 	}
