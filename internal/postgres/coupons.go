@@ -34,7 +34,7 @@ WHERE owner_id = $1`
 
 	orderCoupons = ` ORDER BY transaction_id, position`
 
-	selectCoupon = selectCoupons + ` AND transaction_id = $2` + orderCoupons
+	selectCoupon = selectCoupons + ofEntries + ` AND transaction_id = $2` + orderCoupons
 
 	// ofEntries leaves out the coupon of an entry that was just deleted.
 	ofEntries = ` AND transaction_id IN (SELECT id FROM transactions WHERE owner_id = $1)`
