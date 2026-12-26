@@ -60,6 +60,10 @@ func TestAccountsHoldTheirOwnBalance(t *testing.T) {
 	require.Equal(t, map[string]int{"Banco": 100000, "Carteira": 2500}, person.balances())
 	require.Equal(t, summary, person.month("2026-04").Summary)
 	require.Len(t, person.month("2026-04&account="+bank).Transactions, 3)
+	loose := person.month("2026-04&account=none").Transactions
+	require.Len(t, loose, 1)
+	require.Equal(t, "x", loose[0].Description)
+	person.call(http.MethodGet, "/transactions?month=2026-04&account=x", nil, http.StatusBadRequest)
 	require.Empty(t, person.another().balances())
 
 	latest := read[[]struct{ ID, Date string }](t, person.call(http.MethodGet, "/transfers", nil, http.StatusOK))
