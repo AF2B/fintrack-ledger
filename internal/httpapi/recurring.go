@@ -14,10 +14,18 @@ import (
 // RecurringStore keeps the recurring entries of every owner.
 type RecurringStore interface {
 	Recurring(ctx context.Context, owner ledger.OwnerID) ([]ledger.Recurring, error)
-	CreateRecurring(ctx context.Context, owner ledger.OwnerID, input *ledger.RecurringInput) (ledger.Recurring, error)
+	CreateRecurring(ctx context.Context, owner ledger.OwnerID, input *ledger.RecurringInput, source uuid.UUID) (ledger.Recurring, error)
 	UpdateRecurring(ctx context.Context, owner ledger.OwnerID, id uuid.UUID, input *ledger.RecurringInput) error
 	DeleteRecurring(ctx context.Context, owner ledger.OwnerID, id uuid.UUID) error
 	ApplyRecurring(ctx context.Context, owner ledger.OwnerID, month calendar.Month, only *uuid.UUID) (int, error)
+}
+
+// newRecurring is a recurring entry, and the entry that a person decided to repeat.
+type newRecurring struct {
+	ledger.RecurringInput
+
+	// Source already is the entry of its month. The zero value is none.
+	Source uuid.UUID `json:"source,omitzero"`
 }
 
 func (a *api) recurringRoutes(mux *http.ServeMux) {
@@ -39,11 +47,15 @@ func (a *api) handleRecurring(w http.ResponseWriter, r *http.Request, owner ledg
 }
 
 func (a *api) handleCreateRecurring(w http.ResponseWriter, r *http.Request, owner ledger.OwnerID) error {
-	input, err := readRecurring(r)
+	body, err := decode[newRecurring](r)
 	if err != nil {
 		return err
 	}
-	created, err := a.store.CreateRecurring(r.Context(), owner, input)
+	input, err := body.Normalized()
+	if err != nil {
+		return err
+	}
+	created, err := a.store.CreateRecurring(r.Context(), owner, input, body.Source)
 	if err != nil {
 		return err
 	}
