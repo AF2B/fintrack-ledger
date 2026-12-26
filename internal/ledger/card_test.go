@@ -111,3 +111,24 @@ func checkPurchase(t *testing.T, card *ledger.Card, day calendar.Date) {
 	require.LessOrEqual(t, first.Compare(day.Month()), 0)
 	require.GreaterOrEqual(t, last.Compare(day.Month()), 0)
 }
+
+// TestEveryEntryIsInTheStatementThatCountsIt goes through every closing day, with an
+// entry on each day of the window.
+func TestEveryEntryIsInTheStatementThatCountsIt(t *testing.T) {
+	today := date(t, "2026-03-15")
+	for closingDay := 1; closingDay <= 31; closingDay++ {
+		card := ledger.Card{ClosingDay: closingDay, DueDay: 5}
+		first, last := card.Window(today)
+		end := last.AddMonths(1).Day(1)
+		entries := make([]ledger.Transaction, 0, daysOfALeapCycle)
+		for day := first.Day(1); day.Compare(end) < 0; day = calendar.DateOf(day.Time().AddDate(0, 0, 1)) {
+			entries = append(entries, transaction(t, "x", "outro", flow.Expense, 1, day.String()))
+		}
+		for _, statement := range card.Statements(today, ledger.Position{}, entries) {
+			found, err := card.StatementEntries(statement.ClosesOn, entries)
+			require.NoError(t, err)
+			require.Equal(t, statement.Count, found.Count)
+			require.Equal(t, -statement.Amount, found.Summary.Balance)
+		}
+	}
+}

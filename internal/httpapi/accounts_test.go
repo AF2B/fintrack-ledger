@@ -187,6 +187,13 @@ func TestACardHasStatements(t *testing.T) {
 	require.True(t, statements[1].Closed)
 	require.Equal(t, "2026-05-10", statements[2].ClosesOn)
 	require.Equal(t, "2026-05-17", statements[2].DueOn)
+	inside := read[monthBody](t, person.call(http.MethodGet, path+"/2026-05-10", nil, http.StatusOK))
+	require.Equal(t, 2, inside.Count)
+	require.Equal(t, -350, inside.Summary.Balance)
+	person.call(http.MethodGet, path+"/2026-05-11", nil, http.StatusNotFound)
+	person.call(http.MethodGet, path+"/x", nil, http.StatusNotFound)
+	person.call(http.MethodGet, "/accounts/"+bank+"/statements/2026-05-10", nil, http.StatusNotFound)
+	person.another().call(http.MethodGet, path+"/2026-05-10", nil, http.StatusNotFound)
 
 	payment := object{"from": bank, "to": card, "amount_cents": 120, "date": today}
 	person.call(http.MethodPost, "/transfers", payment, http.StatusNoContent)
