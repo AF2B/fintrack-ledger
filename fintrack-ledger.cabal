@@ -1,6 +1,6 @@
 cabal-version:      3.0
 name:               fintrack-ledger
-version:            68
+version:            69
 synopsis:           Income, expenses, accounts and history of FinTrack
 license:            MIT
 license-file:       LICENSE
@@ -87,8 +87,8 @@ library
     , bytestring          ^>=0.12
     , containers          ^>=0.7
     , file-embed          ^>=0.0.16
-    , fintrack-domain     ^>=10.0
-    , fintrack-service    ^>=10.0
+    , fintrack-domain     ^>=12.0
+    , fintrack-service    ^>=12.0
     , http-api-data       ^>=0.6
     , servant                   ^>=0.20
     , servant-server            ^>=0.20
