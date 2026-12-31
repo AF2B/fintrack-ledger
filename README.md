@@ -1,41 +1,58 @@
 # fintrack-ledger
 
 The entries of the FinTrack platform: income, expenses and everything derived
-from them. Go, PostgreSQL and no state in memory.
+from them. Haskell, PostgreSQL and no state in memory.
 
-[![CI](https://github.com/AF2B/fintrack-ledger/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AF2B/fintrack-ledger/actions/workflows/ci.yml)
+[![Quality](https://github.com/AF2B/fintrack-ledger/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/AF2B/fintrack-ledger/actions/workflows/quality.yml)
+[![Tests](https://github.com/AF2B/fintrack-ledger/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/AF2B/fintrack-ledger/actions/workflows/test.yml)
+[![Documentation](https://github.com/AF2B/fintrack-ledger/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/AF2B/fintrack-ledger/actions/workflows/docs.yml)
+[![Security](https://github.com/AF2B/fintrack-ledger/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/AF2B/fintrack-ledger/actions/workflows/security.yml)
 [![Version](https://img.shields.io/github/v/tag/AF2B/fintrack-ledger?label=version)](https://github.com/AF2B/fintrack-ledger/tags)
 
 - [Run](#run)
 - [Architecture](#architecture)
 - [API](#api)
 - [Rules](#rules)
+- [Development](#development)
 - [Versions](#versions)
 
 ## Run
 
 ```bash
-make migrate   # starts a local PostgreSQL and applies the migrations
-make run       # http://127.0.0.1:8081
+make run   # starts a local PostgreSQL, creates the tables and answers on http://127.0.0.1:8081
 ```
 
-`make` lists every target; `make ci` is what the pipeline runs.
+`make` lists every target.
+
+| Setting | What it is | Default |
+|---|---|---|
+| `DATABASE_URL` | the PostgreSQL of this service | required |
+| `LISTEN_ADDRESS` | where it answers | `:8081` |
+| `ADMIN_ADDRESS` | where the metrics are | `127.0.0.1:9091` |
+| `TIME_ZONE` | the zone that says which day is today | `America/Sao_Paulo` |
+| `LOG_LEVEL` | `debug`, `info`, `warning` or `error` | `info` |
 
 ## Architecture
 
-An arrow means "imports". The rules are in the middle and know nothing about HTTP,
-Excel or the database. The packages of support (`httpserver`, `logging` and
-`telemetry`) are left out.
+An arrow means "imports". The rules are in the middle, are pure, and know nothing about
+HTTP, spreadsheets or the database. `Api` and `Store` have one module for each subject.
 
 ```mermaid
 flowchart TD
-  cmd["cmd<br/>settings and start"] --> httpapi["httpapi<br/>routes and answers"]
-  cmd --> postgres["postgres<br/>tables and transactions"]
-  httpapi --> ledger["ledger<br/>rules of entries, plans and months"]
-  httpapi --> sheet["sheet<br/>spreadsheets"]
-  sheet --> ledger
-  postgres --> ledger
-  ledger --> domain["fintrack-domain<br/>money and dates"]
+  main["FinTrack.Ledger<br/>settings and start"] --> api["Api<br/>routes and answers"]
+  api --> store["Store<br/>tables and transactions"]
+  api --> spreadsheet["Spreadsheet<br/>files"]
+  api --> rules
+  store --> rules
+  spreadsheet --> rules
+  subgraph rules [Rules]
+    direction LR
+    month["Month, Archive<br/>Summary, Tag"]
+    plan["Plan, Recurring<br/>Card, Account"]
+    ahead["Forecast<br/>Scenario, Simulation"]
+    file["Review, Suggestion<br/>Coupon, Price, Backup"]
+  end
+  rules --> domain["fintrack-domain<br/>money, dates and tables"]
 ```
 
 Every write of a person waits for the previous one of the same person. This is what
@@ -63,7 +80,7 @@ flowchart LR
 ```
 
 How the import reads a spreadsheet, whoever made it (`.xlsx`, `.xls`, `.csv` and the
-others that `table`, of `fintrack-domain`, opens):
+others that `FinTrack.Table`, of `fintrack-domain`, opens):
 
 ```mermaid
 flowchart TD
@@ -150,7 +167,27 @@ leaves doubt goes to Outro.
   `remaining`, the number of installments ahead on the screen, for the same reason.
 - An error follows RFC 9457: `code` is stable, `fields` names what is invalid.
 
+## Development
+
+It needs GHC 9.12.4 and cabal 3.16 ([ghcup](https://www.haskell.org/ghcup/)),
+`fourmolu`, `hlint`, Docker and the library of PostgreSQL (`libpq-dev` on Ubuntu,
+`postgresql-libs` on Arch).
+
+Run `make` to list the targets. `make ci` runs what the pipelines run.
+
+| Pipeline | What it does |
+|---|---|
+| [Quality](.github/workflows/quality.yml) | format and lint |
+| [Tests](.github/workflows/test.yml) | build without warnings and every test, with a real PostgreSQL |
+| [Documentation](.github/workflows/docs.yml) | reference of every public name, and links |
+| [Security](.github/workflows/security.yml) | secrets in the history and known vulnerabilities |
+
+They are written once, in [`fintrack`](https://github.com/AF2B/fintrack/tree/main/.github/workflows).
+The same repository builds the image and the final program, which has every service inside.
+
 ## Versions
 
-Tags are `v1`, `v2`, `v3`... The implementation before `v2` was written in OCaml
-and lives on [GitLab](https://gitlab.com/andre.borbaaf2b/fintrack-ledger).
+Tags are `v1`, `v2`, `v3`... The [changelog](CHANGELOG.md) says what each one
+brought. The implementation before `v2` was written in OCaml and lives on
+[GitLab](https://gitlab.com/andre.borbaaf2b/fintrack-ledger); the one from `v2` to `v67`
+was written in Go.
