@@ -91,7 +91,7 @@ refusedReceipts person = do
         object ["description" .= (name :: Text), "unit" .= ("UN" :: Text), "quantity_e4" .= number 20_000]
       list items = object ["items" .= items, "trip_cost_cents" .= number 500]
   shopping <- jsonOf (post person "/transactions/shopping" (list [wanted "cafe 500G", wanted "Chá"]))
-  shopping ./ "plans.0.total_cents" @?= number 5_700
+  shopping ./ "plans.0.total_cents" @?= Number 5_700
   shopping ./ "plans.0.lines.0.price.date" @?= String today
   shopping ./ "unknown.0.description" @?= String "Chá"
   refused <- codeOf (post person "/transactions/shopping" (list ([] :: [Value])))

@@ -23,8 +23,8 @@ tests =
     "shopping list"
     [ testCase "two stores are worth it only when they pay for the trip" $ do
         let coupons =
-              [ bought 1 market "2026-03-01" [item "Café" 1 2_000, item "Arroz" 1 3_000]
-              , bought 2 corner "2026-03-10" [item "Café" 1 2_600, item "Arroz" 1 2_500]
+              [ couponOf 1 market "2026-03-01" [itemOf "Café" 1 2_000, itemOf "Arroz" 1 3_000]
+              , couponOf 2 corner "2026-03-10" [itemOf "Café" 1 2_600, itemOf "Arroz" 1 2_500]
               ]
             total trip = map (.stores) (plan (listOf trip [("Café", 1), ("Arroz", 1)]) coupons).plans
         total 499 @?= [[market, corner], [market]]
@@ -32,17 +32,17 @@ tests =
         total 500 @?= [[market]]
     , testCase "the latest price of each store counts" $ do
         let coupons =
-              [ bought 1 market "2026-01-10" [item "Café" 1 1_000]
-              , bought 2 market "2026-03-10" [item "CAFÉ" 1 2_000]
-              , bought 3 corner "2026-02-10" [item "café" 1 1_500]
+              [ couponOf 1 market "2026-01-10" [itemOf "Café" 1 1_000]
+              , couponOf 2 market "2026-03-10" [itemOf "CAFÉ" 1 2_000]
+              , couponOf 3 corner "2026-02-10" [itemOf "café" 1 1_500]
               ]
             found = (plan (listOf 0 [("cafe", 2)]) coupons).plans
         [(line.price, line.cost) | one <- found, line <- one.lines]
           @?= [(Price{amount = cents 1_500, store = corner, date = date "2026-02-10"}, cents 3_000)]
     , testCase "leaving fewer items out is worth more than the price" $ do
         let coupons =
-              [ bought 1 market "2026-03-01" [item "Café" 1 100]
-              , bought 2 corner "2026-03-10" [item "Café" 1 900, item "Arroz" 1 900]
+              [ couponOf 1 market "2026-03-01" [itemOf "Café" 1 100]
+              , couponOf 2 corner "2026-03-10" [itemOf "Café" 1 900, itemOf "Arroz" 1 900]
               ]
             found = plan (listOf 5_000 [("Café", 1), ("Arroz", 1), ("Chá", 1)]) coupons
         map (.stores) found.plans @?= [[corner]]
@@ -53,7 +53,7 @@ tests =
         refusal
           Draft{items = [wantedOf ("Café", 1), wantedOf ("Café", 0), wantedOf (" ", 1)], tripCost = cents 0}
           @?= ["items[1]", "items[2]"]
-    , testProperty "every item is bought, missing or unknown, and the amounts add up" conserved
+    , testProperty "every itemOf is couponOf, missing or unknown, and the amounts add up" conserved
     , testProperty "no choice of stores is better" best
     ]
 
@@ -83,7 +83,7 @@ genCoupons = do
   purchases <-
     Gen.list (Range.linear 0 12) ((,,) <$> Gen.element stores <*> Gen.element names <*> genPrice)
   pure
-    [ bought number store "2026-03-10" [item name 1 price]
+    [ couponOf number store "2026-03-10" [itemOf name 1 price]
     | (number, (store, name, price)) <- zip [1 ..] purchases
     ]
  where
