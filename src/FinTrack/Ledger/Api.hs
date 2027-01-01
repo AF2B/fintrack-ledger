@@ -14,6 +14,7 @@ import FinTrack.Ledger.Api.Common
 import FinTrack.Ledger.Api.Entries (EntryRoutes, entryRoutes)
 import FinTrack.Ledger.Api.Files (FileRoutes, fileRoutes)
 import FinTrack.Ledger.Api.Forecasts (ForecastRoutes, forecastRoutes)
+import FinTrack.Ledger.Api.Journal (JournalRoutes, journalRoutes)
 import FinTrack.Ledger.Api.Plans (PlanRoutes, planRoutes)
 import FinTrack.Ledger.Backup (Backup)
 import FinTrack.Ledger.Backup qualified as Backup
@@ -33,6 +34,7 @@ type Api =
   Health
     :<|> Owned
       :> ( NamedRoutes EntryRoutes
+             :<|> NamedRoutes JournalRoutes
              :<|> NamedRoutes AttachmentRoutes
              :<|> NamedRoutes CategoryRoutes
              :<|> NamedRoutes AccountRoutes
@@ -54,6 +56,7 @@ api dependencies =
   health (Just (Database.answers dependencies.database))
     :<|> \owner ->
       entryRoutes dependencies owner
+        :<|> journalRoutes dependencies owner
         :<|> attachmentRoutes dependencies owner
         :<|> categoryRoutes dependencies owner
         :<|> accountRoutes dependencies owner

@@ -60,6 +60,7 @@ restore keeping database owner content = changeOrTry keeping database owner $ do
 -- | Removes everything, in an order that the links accept.
 deleteAll :: Owner -> Query ()
 deleteAll owner = do
+  startJournalOver owner
   forgetDeleted owner
   for_ tables $ \table ->
     Database.execute ("DELETE FROM " <> table <> " WHERE owner_id = $1") (Database.value owner)

@@ -2,6 +2,12 @@
 
 What each version brought. The newest one comes first.
 
+## v73 (2027-01-01)
+
+- `GET /transactions/journal` lists everything that a person did to the entries of the last year, and `POST /transactions/journal/{id}/undo` undoes any of it
+- `GET /transactions/journal/month` tells how a month was at the end of any day, and what changed since then or until another day
+- Erasing the entries or the history, and restoring a backup, erases this memory too
+
 ## v72 (2027-01-01)
 
 - `POST /transactions/shopping` tells in which store a shopping list costs less, or how to divide it between two, with the cost of each trip

@@ -49,6 +49,7 @@ flowchart TD
     direction LR
     month["Month, Archive<br/>Summary, Tag"]
     plan["Plan, Recurring<br/>Card, Account"]
+    past["Journal"]
     ahead["Forecast, Allowance<br/>Scenario, Simulation"]
     file["Review, Suggestion<br/>Coupon, Price, Inflation, Shopping, Backup"]
   end
@@ -77,6 +78,29 @@ The life of a month:
 flowchart LR
   open(["Open<br/>add, change and remove"]) -->|"close, when it has entries"| closed(["Closed<br/>only read and export"])
   closed -->|reopen| open
+```
+
+The database keeps what each entry was before an action touched it, whoever changed it. The
+entries of now and these changes tell how everything was at any instant:
+
+```mermaid
+flowchart TD
+  ask(["How was the month on that day?"]) --> after["First change of each entry after that day"]
+  after --> known{{"Did the entry change?"}}
+  known -->|no| now[As it is now]
+  known -->|"yes, and it existed"| was[As it was before that change]
+  known -->|"yes, and it was created"| absent[It was not there]
+```
+
+Undoing an action puts its entries back as they were, and is one more action:
+
+```mermaid
+flowchart TD
+  undo([Undo an action]) --> later{{"Did a later action<br/>touch the same entries?"}}
+  later -->|yes| changed(["409 changed_since"])
+  later -->|no| closed{{"Is one of the months closed?"}}
+  closed -->|yes| conflict(["409 month_closed"])
+  closed -->|no| back([Entries as they were])
 ```
 
 How the import reads a spreadsheet, whoever made it (`.xlsx`, `.xls`, `.csv` and the
@@ -127,6 +151,9 @@ leaves doubt goes to Outro.
 | `POST /months/simulation` | compares the next months, up to 24, with a scenario: `purchases`, `monthly` income or expenses, `recurring` changes and `settlements` of plans. It tells the first month below zero and the card statements that grow. `living_cents` is what a month spends besides installments and recurring entries: the average of the last 3 months when missing. A change that no longer applies is refused with its place, such as `recurring[0]`. It records nothing |
 | `GET /transactions/upcoming` | expenses of the next 7 days, recorded or not, and the statements of credit cards still to be paid, overdue ones included. A debt from before the card was registered has no due day and stays out. What goes to a card is only in its statement |
 | `GET /transactions/allowance` | how much can be spent today without any day until the next large income, or in the next 31 days, going below zero. It takes the bills, the card statements on their due day and `reserved_cents`, what the person wants to put aside. The answer has every movement, the tightest day, the income it waits for and the `late` income, which does not count until it is recorded |
+| `GET /transactions/journal` | what the person did to the entries in the last year, 30 actions at a time, the newest first: how many entries each one created, changed and removed, and five of them before and after. `next` is the `before` of the next page |
+| `GET /transactions/journal/month` | a `month` as it was at the end of the day `on`, its totals now or at the end of the day `until`, and every entry that changed between them. A day before `known_since` is refused |
+| `POST /transactions/journal/{id}/undo` | undoes an action, unless a later one touched the same entries |
 | `POST /transactions/{id}/restore` | takes back an entry deleted in the last 10 minutes |
 | `/transactions/{id}/receipt` | the picture or the PDF that proves an entry, up to 2 MB each and 20 MB per person |
 | `/transactions/{id}/coupon` | what was bought with an entry, item by item. A coupon belongs to a single entry: `409` when another one has it |
@@ -167,6 +194,9 @@ leaves doubt goes to Outro.
 - What can be spent is the least money of the next days, less what is put aside. The wait ends
   at the largest income of these days: a small one on the way counts, but hides no bill.
 - An import and a restore are all or nothing.
+- The journal knows the entries, for one year. Closing a month changes none of them, and an
+  imported file is not in it. An entry that comes back more than 10 minutes after it was deleted
+  has no receipt and no coupon. Erasing everything erases the journal too, and a backup has none.
 - `POST /transactions`, `/transactions/batch`, `/installment-plans` and `/transfers` accept an
   `Idempotency-Key` with a UUID: the same request sent again creates nothing. `anticipate` accepts
   `remaining`, the number of installments ahead on the screen, for the same reason.

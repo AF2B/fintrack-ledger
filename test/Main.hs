@@ -7,6 +7,7 @@ import FinTrack.Ledger.CardTest qualified as Card
 import FinTrack.Ledger.EntryTest qualified as Entry
 import FinTrack.Ledger.ForecastTest qualified as Forecast
 import FinTrack.Ledger.InflationTest qualified as Inflation
+import FinTrack.Ledger.JournalTest qualified as Journal
 import FinTrack.Ledger.MonthTest qualified as Month
 import FinTrack.Ledger.PlanTest qualified as Plan
 import FinTrack.Ledger.PriceTest qualified as Price
@@ -23,6 +24,7 @@ main = withTestDatabase migrations Service.tests $ \service ->
   defaultMain . testGroup "ledger" $
     [ Entry.tests
     , Month.tests
+    , Journal.tests
     , Plan.tests
     , Card.tests
     , Forecast.tests
