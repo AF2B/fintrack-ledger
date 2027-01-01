@@ -12,6 +12,7 @@ import FinTrack.Ledger.PlanTest qualified as Plan
 import FinTrack.Ledger.PriceTest qualified as Price
 import FinTrack.Ledger.ReviewTest qualified as Review
 import FinTrack.Ledger.ServiceTest qualified as Service
+import FinTrack.Ledger.ShoppingTest qualified as Shopping
 import FinTrack.Ledger.SpreadsheetTest qualified as Spreadsheet
 import FinTrack.Ledger.Store (migrations)
 import FinTrack.Service.Testing (withTestDatabase)
@@ -28,6 +29,7 @@ main = withTestDatabase migrations Service.tests $ \service ->
     , Allowance.tests
     , Price.tests
     , Inflation.tests
+    , Shopping.tests
     , Review.tests
     , Backup.tests
     , Spreadsheet.tests

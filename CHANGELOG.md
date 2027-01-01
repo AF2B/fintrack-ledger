@@ -2,6 +2,10 @@
 
 What each version brought. The newest one comes first.
 
+## v72 (2027-01-01)
+
+- `POST /transactions/shopping` tells in which store a shopping list costs less, or how to divide it between two, with the cost of each trip
+
 ## v71 (2027-01-01)
 
 - `POST /transactions/inflation` tells how much more a person pays for what they buy again, beside the official index, and which products weigh the most
