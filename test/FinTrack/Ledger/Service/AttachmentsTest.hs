@@ -82,20 +82,6 @@ refusedReceipts person = do
   extra <- purchase person
   expect 409 (attach person extra picture)
   -- Somebody who has no more room still has a backup that works.
-  few <- jsonOf (post person "/transactions/inflation" (object ["index" .= [official "2026-04" 50]]))
-  (few ./ "count", few ./ "basket") @?= (Number 1, Null)
-  wrong <-
-    codeOf (post person "/transactions/inflation" (object ["index" .= [official "2026-04" 99_999]]))
-  wrong @?= (422, Just "invalid_value")
-  let wanted name =
-        object ["description" .= (name :: Text), "unit" .= ("UN" :: Text), "quantity_e4" .= number 20_000]
-      list items = object ["items" .= items, "trip_cost_cents" .= number 500]
-  shopping <- jsonOf (post person "/transactions/shopping" (list [wanted "cafe 500G", wanted "Chá"]))
-  shopping ./ "plans.0.total_cents" @?= Number 5_700
-  shopping ./ "plans.0.lines.0.price.date" @?= String today
-  shopping ./ "unknown.0.description" @?= String "Chá"
-  refused <- codeOf (post person "/transactions/shopping" (list ([] :: [Value])))
-  refused @?= (422, Just "invalid_value")
   backup <- bodyOf (get person "/backup")
   other <- another person
   expect 204 (sendFile other "PUT" "/backup" backup)
@@ -239,6 +225,21 @@ prices person = do
       , "now_cents" .= number 2_600
       , "change_bp" .= number 3_000
       ]
+  few <- jsonOf (post person "/transactions/inflation" (object ["index" .= [official "2026-04" 50]]))
+  (few ./ "count", few ./ "basket") @?= (Number 1, Null)
+  wrong <-
+    codeOf (post person "/transactions/inflation" (object ["index" .= [official "2026-04" 99_999]]))
+  wrong @?= (422, Just "invalid_value")
+  let wanted name =
+        object ["description" .= (name :: Text), "unit" .= ("UN" :: Text), "quantity_e4" .= number 20_000]
+      listOf items = object ["items" .= items, "trip_cost_cents" .= number 500]
+  shopping <-
+    jsonOf (post person "/transactions/shopping" (listOf [wanted "cafe 500G", wanted "Chá"]))
+  shopping ./ "plans.0.total_cents" @?= Number 5_700
+  shopping ./ "plans.0.lines.0.price.date" @?= String today
+  shopping ./ "unknown.0.description" @?= String "Chá"
+  refused <- codeOf (post person "/transactions/shopping" (listOf ([] :: [Value])))
+  refused @?= (422, Just "invalid_value")
   backup <- bodyOf (get person "/backup")
   other <- another person
   expect 204 (sendFile other "PUT" "/backup" backup)
