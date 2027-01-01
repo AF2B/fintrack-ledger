@@ -2,6 +2,11 @@
 
 What each version brought. The newest one comes first.
 
+## v74 (2027-01-01)
+
+- The service is written in Clojure, over the Borba framework, with the same routes, the same formats of file and the same tables: it opens the database that v73 left
+- A route, a setting and a step of the tables are data, in one file
+
 ## v73 (2027-01-01)
 
 - `GET /transactions/journal` lists everything that a person did to the entries of the last year, and `POST /transactions/journal/{id}/undo` undoes any of it

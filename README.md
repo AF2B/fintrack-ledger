@@ -1,7 +1,8 @@
 # fintrack-ledger
 
 The entries of the FinTrack platform: income, expenses and everything derived
-from them. Haskell, PostgreSQL and no state in memory.
+from them. Clojure, over the [Borba framework](https://github.com/AF2B/be-boilerplate),
+PostgreSQL and no state in memory.
 
 [![Quality](https://github.com/AF2B/fintrack-ledger/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/AF2B/fintrack-ledger/actions/workflows/quality.yml)
 [![Tests](https://github.com/AF2B/fintrack-ledger/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/AF2B/fintrack-ledger/actions/workflows/test.yml)
@@ -35,23 +36,25 @@ make run   # starts a local PostgreSQL, creates the tables and answers on http:/
 ## Architecture
 
 An arrow means "imports". The rules are in the middle, are pure, and know nothing about
-HTTP, spreadsheets or the database. `Api` and `Store` have one module for each subject.
+HTTP, spreadsheets or the database. `api` and `store` have one namespace for each subject.
+The routes, the settings and the steps of the tables are data, in `config.edn`.
 
 ```mermaid
 flowchart TD
-  main["FinTrack.Ledger<br/>settings and start"] --> api["Api<br/>routes and answers"]
-  api --> store["Store<br/>tables and transactions"]
-  api --> spreadsheet["Spreadsheet<br/>files"]
+  main["program<br/>command line"] --> config["config.edn<br/>routes and settings"]
+  config --> api["api<br/>requests and answers"]
+  api --> store["store<br/>tables and transactions"]
+  api --> spreadsheet["spreadsheet<br/>files"]
   api --> rules
   store --> rules
   spreadsheet --> rules
   subgraph rules [Rules]
     direction LR
-    month["Month, Archive<br/>Summary, Tag"]
-    plan["Plan, Recurring<br/>Card, Account"]
-    past["Journal"]
-    ahead["Forecast, Allowance<br/>Scenario, Simulation"]
-    file["Review, Suggestion<br/>Coupon, Price, Inflation, Shopping, Backup"]
+    month["month, archive, change<br/>summary, tag"]
+    plan["plan, recurring<br/>card, account"]
+    past["journal"]
+    ahead["forecast, allowance<br/>scenario, simulation"]
+    file["review, suggestion<br/>coupon, price, inflation, shopping, backup"]
   end
   rules --> domain["fintrack-domain<br/>money, dates and tables"]
 ```
@@ -104,7 +107,7 @@ flowchart TD
 ```
 
 How the import reads a spreadsheet, whoever made it (`.xlsx`, `.xls`, `.csv` and the
-others that `FinTrack.Table`, of `fintrack-domain`, opens):
+others that `fintrack.table`, of `fintrack-domain`, opens):
 
 ```mermaid
 flowchart TD
@@ -204,17 +207,16 @@ leaves doubt goes to Outro.
 
 ## Development
 
-It needs GHC 9.12.4 and cabal 3.16 ([ghcup](https://www.haskell.org/ghcup/)),
-`fourmolu`, `hlint`, Docker and the library of PostgreSQL (`libpq-dev` on Ubuntu,
-`postgresql-libs` on Arch).
+It needs Java 25, the [Clojure CLI](https://clojure.org/guides/install_clojure),
+[babashka](https://babashka.org) and Docker.
 
 Run `make` to list the targets. `make ci` runs what the pipelines run.
 
 | Pipeline | What it does |
 |---|---|
-| [Quality](.github/workflows/quality.yml) | format and lint |
-| [Tests](.github/workflows/test.yml) | build without warnings and every test, with a real PostgreSQL |
-| [Documentation](.github/workflows/docs.yml) | reference of every public name, and links |
+| [Quality](.github/workflows/quality.yml) | format, lint, conventions and no reflection |
+| [Tests](.github/workflows/test.yml) | every test, with a real PostgreSQL |
+| [Documentation](.github/workflows/docs.yml) | links |
 | [Security](.github/workflows/security.yml) | secrets in the history and known vulnerabilities |
 
 They are written once, in [`fintrack`](https://github.com/AF2B/fintrack/tree/main/.github/workflows).
@@ -225,4 +227,4 @@ The same repository builds the image and the final program, which has every serv
 Tags are `v1`, `v2`, `v3`... The [changelog](CHANGELOG.md) says what each one
 brought. The implementation before `v2` was written in OCaml and lives on
 [GitLab](https://gitlab.com/andre.borbaaf2b/fintrack-ledger); the one from `v2` to `v67`
-was written in Go.
+was written in Go, and the one from `v68` to `v73` in Haskell.

@@ -1,0 +1,126 @@
+;; What the ledger has besides what every service has: see
+;; fintrack/service/base.edn in fintrack-domain.
+{:service/namespaces
+ [fintrack.ledger.api.accounts
+  fintrack.ledger.api.attachments
+  fintrack.ledger.api.backup
+  fintrack.ledger.api.categories
+  fintrack.ledger.api.entries
+  fintrack.ledger.api.files
+  fintrack.ledger.api.forecasts
+  fintrack.ledger.api.journal
+  fintrack.ledger.api.plans]
+
+ ;; The tables. The Makefile of the service and the platform run these steps
+ ;; before the program that needs them answers.
+ :fintrack/migrations
+ {:directory "fintrack/ledger/migrations"
+  :steps     ["000001_create_transactions"
+              "000002_create_categories"
+              "000003_add_installments"
+              "000004_create_recurring_entries"
+              "000005_create_archives"
+              "000006_add_request_id"
+              "000007_keep_deleted_entries"
+              "000008_create_accounts"
+              "000009_add_credit_cards"
+              "000010_create_receipts"
+              "000011_index_the_totals"
+              "000012_keep_applied_months"
+              "000013_create_coupons"
+              "000014_keep_changes"]}
+
+ :ig/system
+ {:fintrack/database #setting [:database "DATABASE_URL"]
+
+  :service/components {:database #ig/ref :fintrack/database}
+
+  [:fintrack/public :server/http]
+  {:host #setting [:host "LISTEN_ADDRESS" ":8081"]
+   :port #setting [:port "LISTEN_ADDRESS" ":8081"]}
+
+  [:fintrack/admin :server/http]
+  {:host #setting [:host "ADMIN_ADDRESS" "127.0.0.1:9091"]
+   :port #setting [:port "ADMIN_ADDRESS" "127.0.0.1:9091"]}
+
+  :http/routes
+  {:routes
+   [["/months" :get :ledger.month/list]
+    ["/months/forecast" :get :ledger.month/forecast]
+    ["/months/simulation" :post :ledger.month/simulation]
+    ["/months/:month/changes" :get :ledger.month/changes]
+    ["/months/:month/close" :post :ledger.month/close]
+    ["/months/:month/reopen" :post :ledger.month/reopen]
+    ["/months/:month/export" :get :ledger.month/export]
+
+    ["/transactions" :get :ledger.entry/of-month]
+    ["/transactions" :post :ledger.entry/create]
+    ["/transactions" :delete :ledger.entry/clear]
+    ["/transactions/search" :get :ledger.entry/search]
+    ["/transactions/upcoming" :get :ledger.entry/upcoming]
+    ["/transactions/allowance" :get :ledger.entry/allowance]
+    ["/transactions/review" :post :ledger.entry/review]
+    ["/transactions/batch" :post :ledger.entry/create-many]
+    ["/transactions/category" :post :ledger.entry/set-category]
+    ["/transactions/account" :post :ledger.entry/set-account]
+    ["/transactions/delete" :post :ledger.entry/delete-many]
+    ["/transactions/restore" :post :ledger.entry/take-back-many]
+    ["/transactions/:id" :put :ledger.entry/update]
+    ["/transactions/:id" :delete :ledger.entry/delete]
+    ["/transactions/:id/restore" :post :ledger.entry/take-back]
+
+    ["/transactions/journal" :get :ledger.journal/list]
+    ["/transactions/journal/month" :get :ledger.journal/month]
+    ["/transactions/journal/:id/undo" :post :ledger.journal/undo]
+
+    ["/transactions/:id/receipt" :get :ledger.receipt/find]
+    ["/transactions/:id/receipt" :put :ledger.receipt/save]
+    ["/transactions/:id/receipt" :delete :ledger.receipt/delete]
+    ["/transactions/:id/coupon" :get :ledger.coupon/find]
+    ["/transactions/:id/coupon" :put :ledger.coupon/save]
+    ["/transactions/:id/coupon" :delete :ledger.coupon/delete]
+    ["/transactions/coupon-matches" :get :ledger.coupon/matches]
+    ["/transactions/prices" :get :ledger.price/compare]
+    ["/transactions/inflation" :post :ledger.price/inflation]
+    ["/transactions/shopping" :post :ledger.price/shopping]
+
+    ["/categories" :get :ledger.category/list]
+    ["/categories" :post :ledger.category/create]
+    ["/categories/suggestion" :get :ledger.category/suggestion]
+    ["/categories/:id" :delete :ledger.category/remove]
+
+    ["/accounts" :get :ledger.account/list]
+    ["/accounts" :post :ledger.account/create]
+    ["/accounts/:id" :put :ledger.account/update]
+    ["/accounts/:id" :delete :ledger.account/remove]
+    ["/accounts/:id/statements" :get :ledger.account/statements]
+    ["/accounts/:id/statements/:closing" :get :ledger.account/statement]
+
+    ["/transfers" :get :ledger.transfer/list]
+    ["/transfers" :post :ledger.transfer/create]
+    ["/transfers/:id" :put :ledger.transfer/update]
+    ["/transfers/:id" :delete :ledger.transfer/delete]
+
+    ["/installment-plans" :get :ledger.plan/list]
+    ["/installment-plans" :post :ledger.plan/create]
+    ["/installment-plans/:id" :delete :ledger.plan/delete]
+    ["/installment-plans/:id/settle" :post :ledger.plan/settle]
+    ["/installment-plans/:id/anticipate" :post :ledger.plan/anticipate]
+
+    ["/recurring" :get :ledger.recurring/list]
+    ["/recurring" :post :ledger.recurring/create]
+    ["/recurring/summary" :get :ledger.recurring/summary]
+    ["/recurring/apply" :post :ledger.recurring/apply-all]
+    ["/recurring/:id" :put :ledger.recurring/update]
+    ["/recurring/:id" :delete :ledger.recurring/delete]
+    ["/recurring/:id/apply" :post :ledger.recurring/apply-one]
+
+    ["/archives" :get :ledger.archive/list]
+    ["/archives" :post :ledger.archive/import]
+    ["/archives" :delete :ledger.archive/clear]
+    ["/archives/transactions" :get :ledger.archive/entries]
+    ["/archives/export" :get :ledger.archive/export]
+    ["/archives/:id" :delete :ledger.archive/delete]
+
+    ["/backup" :get :ledger.backup/take]
+    ["/backup" :put :ledger.backup/restore]]}}}

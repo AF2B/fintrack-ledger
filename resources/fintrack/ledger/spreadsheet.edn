@@ -1,0 +1,136 @@
+;; The words that people and banks use in their spreadsheets, as
+;; fintrack.table.name/fold writes them.
+
+{;; What each column is for: how the files of FinTrack name it, and every name
+ ;; that it may have. When a file has two of them, the first one wins.
+ :columns
+ {:date
+  {:usual "Data"
+   :names ["data" "date" "dia" "dt" "data lancamento" "data do lancamento"
+           "data de lancamento" "data mov" "data movimento"
+           "data movimentacao" "data da movimentacao" "data do movimento"
+           "data transacao" "data da transacao" "data compra"
+           "data da compra" "data de compra" "data operacao"
+           "data da operacao" "data pagamento" "data do pagamento"
+           "data de pagamento" "data hora" "data e hora" "transaction date"
+           "posted date" "vencimento" "data vencimento" "data de vencimento"
+           "release date"]}
+  :description
+  {:usual "Descrição"
+   :names ["descricao" "description" "title" "titulo" "historico"
+           "lancamento" "lancamentos" "estabelecimento" "nome" "item" "memo"
+           "detalhes" "detalhe" "movimentacao" "transacao" "favorecido"
+           "merchant" "payee" "name" "referencia" "transaction type"]}
+  :category
+  {:usual "Categoria"
+   :names ["categoria" "category" "categorias" "grupo" "classificacao"
+           "categoria da despesa" "categoria de despesa" "tipo de gasto"
+           "tipo de despesa"]}
+  :direction
+  {:usual "Tipo"
+   :names ["tipo" "type" "natureza" "entrada saida" "entrada ou saida"
+           "receita despesa" "d c" "c d" "dc" "debito credito"
+           "credito debito" "tipo de lancamento" "tipo lancamento"
+           "tipo de movimento" "tipo de transacao" "operacao"]}
+  :amount
+  {:usual "Valor"
+   :names ["valor" "amount" "value" "valor r" "valor em r" "valor em reais"
+           "valor brl" "valor total" "valor final" "valor pago"
+           "valor da compra" "valor da transacao" "quantia" "montante"
+           "total" "preco" "price" "transaction net amount"]}
+  :credit
+  {:usual "Entrada"
+   :names ["entrada" "entradas" "credito" "creditos" "receita" "receitas"
+           "valor credito" "valor entrada" "valor de entrada" "deposito"
+           "depositos" "credit" "income"]}
+  :debit
+  {:usual "Saída"
+   :names ["saida" "saidas" "debito" "debitos" "despesa" "despesas" "gasto"
+           "gastos" "valor debito" "valor saida" "valor de saida" "retirada"
+           "retiradas" "debit" "expense"]}
+  :note
+  {:usual "Notas"
+   :names ["notas" "nota" "observacao" "observacoes" "obs" "anotacao"
+           "anotacoes" "comentario" "comentarios" "note" "notes"]}
+  :balance
+  {:usual "Saldo"
+   :names ["saldo" "saldo do dia" "saldo dia" "saldo apos lancamento"
+           "saldo atual" "balance"]}
+  :account
+  {:usual "Conta"
+   :names ["conta" "nome da conta" "conta bancaria" "conta cartao"
+           "conta ou cartao" "account" "account name"]}}
+
+ ;; The words that name each direction.
+ :directions
+ {:income
+  ["entrada" "entradas" "receita" "receitas" "credito" "credit" "c" "e" "r"
+   "income" "ganho" "recebimento" "recebido" "deposito" "in"]
+  :expense
+  ["saida" "saidas" "despesa" "despesas" "debito" "debit" "d" "s" "expense"
+   "gasto" "gastos" "pagamento" "pago" "compra" "out"]}
+
+ ;; How other programs and people call each built-in category.
+ :categories
+ {"moradia"
+  ["casa" "aluguel" "condominio" "habitacao" "rent" "housing"]
+  "contas"
+  ["contas" "conta" "luz" "agua" "gas" "energia" "internet" "telefone"
+   "celular" "utilities"]
+  "mercado"
+  ["supermercado" "supermercados" "feira" "hortifruti" "groceries"]
+  "alimentacao"
+  ["comida" "restaurante" "restaurantes" "lanche" "refeicao" "delivery"
+   "food"]
+  "transporte"
+  ["transportes" "combustivel" "gasolina" "uber" "carro" "veiculo"
+   "estacionamento" "transport"]
+  "saude"
+  ["farmacia" "medico" "remedio" "remedios" "plano de saude" "academia"
+   "health"]
+  "educacao"
+  ["escola" "faculdade" "curso" "cursos" "livros" "education"]
+  "filhos"
+  ["filho" "crianca" "criancas" "kids"]
+  "pets"
+  ["pet" "animais" "veterinario"]
+  "vestuario"
+  ["roupa" "roupas" "calcados" "clothing"]
+  "beleza"
+  ["beleza e cuidados" "cuidados pessoais" "salao" "barbearia" "cosmeticos"]
+  "lazer"
+  ["entretenimento" "diversao" "cinema" "entertainment" "leisure"]
+  "assinatura"
+  ["assinaturas" "streaming" "subscriptions"]
+  "viagem"
+  ["viagens" "hotel" "passagens" "travel"]
+  "presentes"
+  ["presente" "doacao" "doacoes" "presentes e doacoes" "gifts"]
+  "impostos"
+  ["imposto" "taxas" "tarifas" "tributos" "iof" "impostos e taxas" "taxes"]
+  "seguros"
+  ["seguro" "insurance"]
+  "dividas"
+  ["divida" "emprestimo" "emprestimos" "financiamento" "juros"
+   "dividas e emprestimos"]
+  "investimentos"
+  ["investimento" "poupanca" "aplicacao" "aplicacoes" "investments"]
+  "salario"
+  ["salarios" "ordenado" "13 salario" "decimo terceiro" "salary"]
+  "renda-extra"
+  ["freelance" "freela" "bonus" "comissao" "outras receitas" "rendimento"
+   "rendimentos"]
+  "outro"
+  ["outros" "outra" "outras" "diversos" "geral" "other" "others"]}
+
+ ;; The lines of a statement that tell the balance: they are not entries.
+ :balances
+ ["saldo" "saldo anterior" "saldo inicial" "saldo final" "saldo atual"
+  "saldo do dia" "saldo dia" "saldo parcial" "saldo em conta"
+  "saldo disponivel" "saldo bloqueado" "saldo total"
+  "saldo total disponivel dia" "saldo aplic aut mais" "saldo da conta"
+  "s a l d o"]
+
+ ;; What starts the line that sums the others.
+ :totals
+ ["total" "totais" "soma"]}
