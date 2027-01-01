@@ -2,6 +2,10 @@
 
 What each version brought. The newest one comes first.
 
+## v70 (2027-01-01)
+
+- `GET /transactions/allowance` tells how much a person can spend today without any day until the next large income going below zero, with every movement behind the number
+
 ## v69 (2026-12-31)
 
 - A file above the limit is always answered with its reason: before, the connection could break and the person saw a network error

@@ -8,6 +8,8 @@ module FinTrack.Ledger.Card
   , Statement (..)
   , statements
   , statementEntries
+  , Due (..)
+  , dues
 
     -- * Which entries a statement needs
   , window
@@ -16,7 +18,7 @@ module FinTrack.Ledger.Card
 where
 
 import Data.Aeson (FromJSON (..), ToJSON (..), object, (.=))
-import Data.List (mapAccumR)
+import Data.List (mapAccumL, mapAccumR)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import FinTrack.Calendar (Date, Month)
@@ -147,6 +149,42 @@ share debt scheduled closed = case mapAccumR take' debt closed of
     amount = positive statement.amount
     remaining = min amount (positive (Money.subtract scheduled owed))
     covered = Money.subtract remaining (min amount (positive owed))
+
+-- | What a credit card asks for on a day.
+data Due = Due
+  { on :: Date
+  , amount :: Cents
+  }
+  deriving stock (Eq, Show)
+
+-- | What is still to be paid on the due day of each statement, the closed ones first. A refund
+-- and a payment that came early are taken from the next statements.
+--
+-- What the card already owed when it was registered has no due day, and is left out.
+dues
+  :: Card
+  -> Date
+  -- ^ the day that tells which statement is open
+  -> Position
+  -> Cents
+  -- ^ what the card started with, negative when it was already owed
+  -> [Charge]
+  -- ^ every charge of the card within its 'window', in any order
+  -> [Due]
+dues card today position initial charges = map closedDue closed <> snd (mapAccumL openDue settled (zip owedAfter others))
+ where
+  (closed, others) = span (.closed) (statements card today position charges)
+  settled = Money.total [one.remaining <> one.carried | one <- closed]
+  closedDue one =
+    Due{on = one.dueOn, amount = one.remaining <> positive (one.carried <> min Money.zero initial)}
+  -- What is owed once each statement closes, when nothing else is paid.
+  owedAfter = drop 1 (scanl (<>) owedToday (map ahead others))
+  owedToday = Money.negate (position.balance <> position.scheduled)
+  ahead one = Money.total [charge.amount | charge <- charges, charge.date > today, isOf one charge]
+  isOf one charge = Calendar.monthOf one.closesOn == closingOf card charge.date
+  openDue paid (owed, one) = (paid <> amount, Due{on = one.dueOn, amount})
+   where
+    amount = positive (Money.subtract paid owed)
 
 positive :: Cents -> Cents
 positive = max Money.zero

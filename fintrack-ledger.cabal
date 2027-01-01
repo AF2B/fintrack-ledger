@@ -1,6 +1,6 @@
 cabal-version:      3.0
 name:               fintrack-ledger
-version:            69
+version:            70
 synopsis:           Income, expenses, accounts and history of FinTrack
 license:            MIT
 license-file:       LICENSE
@@ -31,6 +31,7 @@ library
   exposed-modules:
     FinTrack.Ledger
     FinTrack.Ledger.Account
+    FinTrack.Ledger.Allowance
     FinTrack.Ledger.Api
     FinTrack.Ledger.Api.Accounts
     FinTrack.Ledger.Api.Attachments
@@ -118,6 +119,7 @@ test-suite fintrack-ledger-test
   main-is:        Main.hs
   ghc-options:    -threaded -with-rtsopts=-N
   other-modules:
+    FinTrack.Ledger.AllowanceTest
     FinTrack.Ledger.BackupTest
     FinTrack.Ledger.CardTest
     FinTrack.Ledger.EntryTest

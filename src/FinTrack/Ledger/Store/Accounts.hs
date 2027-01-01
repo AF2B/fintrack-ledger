@@ -10,6 +10,7 @@ module FinTrack.Ledger.Store.Accounts
 
     -- * Transfers
   , latestTransfers
+  , transfersBetween
   , createTransfer
   , updateTransfer
   , deleteTransfer
@@ -124,6 +125,22 @@ latestTransfers database owner limit =
     Database.rows
       (transfersOf <> " ORDER BY occurred_on DESC, id DESC LIMIT $2")
       (Database.value owner <> Database.value limit)
+      transferRow
+
+-- | The transfers after a day, until another one, by day.
+transfersBetween
+  :: Database
+  -> Owner
+  -> Date
+  -- ^ the day before the first one
+  -> Date
+  -- ^ the last day, included
+  -> IO [Transfer]
+transfersBetween database owner after to =
+  Database.run database $
+    Database.rows
+      (transfersOf <> " AND occurred_on > $2 AND occurred_on <= $3 ORDER BY occurred_on, id")
+      (Database.value owner <> Database.value after <> Database.value to)
       transferRow
 
 -- | Records a transfer. A repeated request records nothing.
