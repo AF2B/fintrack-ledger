@@ -49,7 +49,7 @@ flowchart TD
     direction LR
     month["Month, Archive<br/>Summary, Tag"]
     plan["Plan, Recurring<br/>Card, Account"]
-    ahead["Forecast<br/>Scenario, Simulation"]
+    ahead["Forecast, Allowance<br/>Scenario, Simulation"]
     file["Review, Suggestion<br/>Coupon, Price, Backup"]
   end
   rules --> domain["fintrack-domain<br/>money, dates and tables"]
@@ -126,6 +126,7 @@ leaves doubt goes to Outro.
 | `GET /months/forecast` | balance of the next 6 months, from what the accounts started with, what is recorded and what repeats every month |
 | `POST /months/simulation` | compares the next months, up to 24, with a scenario: `purchases`, `monthly` income or expenses, `recurring` changes and `settlements` of plans. It tells the first month below zero and the card statements that grow. `living_cents` is what a month spends besides installments and recurring entries: the average of the last 3 months when missing. A change that no longer applies is refused with its place, such as `recurring[0]`. It records nothing |
 | `GET /transactions/upcoming` | expenses of the next 7 days, recorded or not, and the statements of credit cards still to be paid, overdue ones included. A debt from before the card was registered has no due day and stays out. What goes to a card is only in its statement |
+| `GET /transactions/allowance` | how much can be spent today without any day until the next large income, or in the next 31 days, going below zero. It takes the bills, the card statements on their due day and `reserved_cents`, what the person wants to put aside. The answer has every movement, the tightest day, the income it waits for and the `late` income, which does not count until it is recorded |
 | `POST /transactions/{id}/restore` | takes back an entry deleted in the last 10 minutes |
 | `/transactions/{id}/receipt` | the picture or the PDF that proves an entry, up to 2 MB each and 20 MB per person |
 | `/transactions/{id}/coupon` | what was bought with an entry, item by item. A coupon belongs to a single entry: `409` when another one has it |
@@ -161,6 +162,8 @@ leaves doubt goes to Outro.
   gone for good takes it along. The limits keep the backup within one request.
 - An account with a closing and a due day is a credit card. A purchase on the closing
   day goes to the next statement. Paying a statement is a transfer to the card.
+- What can be spent is the least money of the next days, less what is put aside. The wait ends
+  at the largest income of these days: a small one on the way counts, but hides no bill.
 - An import and a restore are all or nothing.
 - `POST /transactions`, `/transactions/batch`, `/installment-plans` and `/transfers` accept an
   `Idempotency-Key` with a UUID: the same request sent again creates nothing. `anticipate` accepts

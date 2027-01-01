@@ -1,6 +1,7 @@
 -- | Checks the rules of the ledger, its files and the whole service.
 module Main (main) where
 
+import FinTrack.Ledger.AllowanceTest qualified as Allowance
 import FinTrack.Ledger.BackupTest qualified as Backup
 import FinTrack.Ledger.CardTest qualified as Card
 import FinTrack.Ledger.EntryTest qualified as Entry
@@ -23,6 +24,7 @@ main = withTestDatabase migrations Service.tests $ \service ->
     , Plan.tests
     , Card.tests
     , Forecast.tests
+    , Allowance.tests
     , Price.tests
     , Review.tests
     , Backup.tests

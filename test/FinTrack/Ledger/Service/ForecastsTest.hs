@@ -17,6 +17,7 @@ scenarios =
   , ("an old backup still tells which months were applied", oldBackup)
   , ("a recurring entry is expected again after the clearing", afterTheClearing)
   , ("upcoming expenses", upcomingExpenses)
+  , ("what can be spent today", whatCanBeSpent)
   , ("a simulation compares and records nothing", simulationRecordsNothing)
   , ("a simulation refuses what it does not know", refusedSimulation)
   ]
@@ -148,6 +149,32 @@ upcomingExpenses person = do
   each "expenses" "date" recorded @?= ["2026-04-20"]
  where
   upcoming = jsonOf (get person "/transactions/upcoming") :: IO Value
+
+whatCanBeSpent :: Scenario
+whatCanBeSpent person = do
+  bank <- createAccount person "Banco" 100_000
+  card <- createCard person "Cartão" 25 5
+  record person (entryIn card "saida" 20_000 "2026-04-02")
+  record person (entryIn bank "saida" 5_000 "2026-04-20")
+  expect 201 (post person "/recurring" (recurringEntry "Aluguel" 30_000 28))
+  found <- allowance "?reserved_cents=10000"
+  found ./ "cash_cents" @?= Number 100_000
+  found ./ "amount_cents" @?= Number 35_000
+  (found ./ "until", found ./ "tightest_day") @?= ("2026-05-15", "2026-05-05")
+  each "movements" "cause" found @?= ["entry", "entry", "statement"]
+  each "movements" "change_cents" found @?= map Number [-5_000, -30_000, -20_000]
+  each "movements" "recorded" found @?= map Bool [True, False, True]
+  -- To pay before the due day changes nothing.
+  expect 204 (post person "/transfers" (transfer bank card 20_000 "2026-04-18"))
+  paid <- allowance "?reserved_cents=10000"
+  paid ./ "amount_cents" @?= Number 35_000
+  each "movements" "cause" paid @?= ["transfer", "entry", "entry"]
+  fieldsOf (get person "/transactions/allowance?reserved_cents=-1")
+    >>= (@?= (422, ["reserved_cents"]))
+  theirs <- another person >>= \other -> jsonOf (get other "/transactions/allowance")
+  theirs ./ "amount_cents" @?= Number 0
+ where
+  allowance query = jsonOf (get person ("/transactions/allowance" <> query)) :: IO Value
 
 simulationRecordsNothing :: Scenario
 simulationRecordsNothing person = do
