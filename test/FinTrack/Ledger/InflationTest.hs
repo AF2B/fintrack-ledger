@@ -27,7 +27,7 @@ tests =
         found @?= Inflation{count = 4, basket = Nothing, products = []}
     , testCase "purchases that are close do not count" $ do
         let close =
-              [ bought number market day [item name 1 100 | name <- names]
+              [ couponOf number market day [itemOf name 1 100 | name <- names]
               | (number, day) <- [(1, "2026-01-10"), (2, "2026-02-06")]
               ]
         (measure none close).count @?= 0
@@ -56,8 +56,8 @@ names = ["Arroz", "Café", "Feijão", "Leite", "Pão"]
 purchases :: [Integer] -> [Coupon]
 purchases latest =
   concat
-    [ [ bought (2 * number) market "2026-01-10" [item name 1 100]
-      , bought (2 * number + 1) corner "2026-03-10" [item name 1 price]
+    [ [ couponOf (2 * number) market "2026-01-10" [itemOf name 1 100]
+      , couponOf (2 * number + 1) corner "2026-03-10" [itemOf name 1 price]
       ]
     | (number, name, price) <- zip3 [1 ..] names latest
     ]

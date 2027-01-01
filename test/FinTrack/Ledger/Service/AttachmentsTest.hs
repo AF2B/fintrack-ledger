@@ -83,7 +83,7 @@ refusedReceipts person = do
   expect 409 (attach person extra picture)
   -- Somebody who has no more room still has a backup that works.
   few <- jsonOf (post person "/transactions/inflation" (object ["index" .= [official "2026-04" 50]]))
-  (few ./ "count", few ./ "basket") @?= (number 1, Null)
+  (few ./ "count", few ./ "basket") @?= (Number 1, Null)
   wrong <-
     codeOf (post person "/transactions/inflation" (object ["index" .= [official "2026-04" 99_999]]))
   wrong @?= (422, Just "invalid_value")

@@ -14,8 +14,8 @@ module FinTrack.Ledger.Sample
     -- * Purchases
   , market
   , corner
-  , bought
-  , item
+  , couponOf
+  , itemOf
 
     -- * Changing an entry
   , onDay
@@ -106,8 +106,8 @@ market = "Mercado Azul"
 corner = "Mercado Verde"
 
 -- | A purchase, with a number of its own.
-bought :: Int -> Text -> Text -> [Item] -> Coupon
-bought number store day items = Coupon{key = couponKey number, store, date = date day, total = cents 1, items}
+couponOf :: Int -> Text -> Text -> [Item] -> Coupon
+couponOf number store day items = Coupon{key = couponKey number, store, date = date day, total = cents 1, items}
 
 couponKey :: Int -> AccessKey
 couponKey number = sample digits (parseKey digits)
@@ -115,8 +115,8 @@ couponKey number = sample digits (parseKey digits)
   digits = Text.justifyRight 44 '0' (Text.show number)
 
 -- | Some units of a product, with the price of each one.
-item :: Text -> Integer -> Integer -> Item
-item description units price =
+itemOf :: Text -> Integer -> Integer -> Item
+itemOf description units price =
   Item
     { description
     , code = ""
