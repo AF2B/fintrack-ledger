@@ -11,6 +11,12 @@ module FinTrack.Ledger.Sample
   , recordedAs
   , onDays
 
+    -- * Purchases
+  , market
+  , corner
+  , couponOf
+  , itemOf
+
     -- * Changing an entry
   , onDay
   , noted
@@ -36,6 +42,14 @@ import FinTrack.Calendar qualified as Calendar
 import FinTrack.Category (Category)
 import FinTrack.Category qualified as Category
 import FinTrack.Direction (Direction (..))
+import FinTrack.Ledger.Coupon
+  ( AccessKey
+  , Coupon (..)
+  , Item (..)
+  , Quantity (..)
+  , parseKey
+  , quantityScale
+  )
 import FinTrack.Ledger.Entry (Entry (..), Transaction (..))
 import FinTrack.Money (Cents)
 import FinTrack.Money qualified as Money
@@ -84,6 +98,32 @@ entryOf direction description code amount day =
     , date = date day
     , note = ""
     , account = Nothing
+    }
+
+-- | Two stores.
+market, corner :: Text
+market = "Mercado Azul"
+corner = "Mercado Verde"
+
+-- | A purchase, with a number of its own.
+couponOf :: Int -> Text -> Text -> [Item] -> Coupon
+couponOf number store day items = Coupon{key = couponKey number, store, date = date day, total = cents 1, items}
+
+couponKey :: Int -> AccessKey
+couponKey number = sample digits (parseKey digits)
+ where
+  digits = Text.justifyRight 44 '0' (Text.show number)
+
+-- | Some units of a product, with the price of each one.
+itemOf :: Text -> Integer -> Integer -> Item
+itemOf description units price =
+  Item
+    { description
+    , code = ""
+    , quantity = Quantity (units * quantityScale)
+    , unit = "UN"
+    , unitPrice = cents price
+    , total = cents price
     }
 
 -- | The entry as the ledger keeps it.

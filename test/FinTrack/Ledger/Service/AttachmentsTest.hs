@@ -207,6 +207,9 @@ couponFinds person = do
     jsonOf . get person $
       "/transactions/coupon-matches?total_cents=100&date=" <> day <> "&key=" <> Text.replicate 44 digit
 
+official :: Text -> Int -> Value
+official name change = object ["month" .= name, "change_bp" .= change]
+
 prices :: Scenario
 prices person = do
   for_ [("1", "2026-03-01", 2_000), ("2", today, 2_600), ("3", "2024-03-01", 1)] $ \(digit, day, price) ->
@@ -222,6 +225,11 @@ prices person = do
       , "now_cents" .= number 2_600
       , "change_bp" .= number 3_000
       ]
+  few <- jsonOf (post person "/transactions/inflation" (object ["index" .= [official "2026-04" 50]]))
+  (few ./ "count", few ./ "basket") @?= (Number 1, Null)
+  wrong <-
+    codeOf (post person "/transactions/inflation" (object ["index" .= [official "2026-04" 99_999]]))
+  wrong @?= (422, Just "invalid_value")
   backup <- bodyOf (get person "/backup")
   other <- another person
   expect 204 (sendFile other "PUT" "/backup" backup)

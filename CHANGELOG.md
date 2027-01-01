@@ -2,6 +2,10 @@
 
 What each version brought. The newest one comes first.
 
+## v71 (2027-01-01)
+
+- `POST /transactions/inflation` tells how much more a person pays for what they buy again, beside the official index, and which products weigh the most
+
 ## v70 (2027-01-01)
 
 - `GET /transactions/allowance` tells how much a person can spend today without any day until the next large income going below zero, with every movement behind the number
