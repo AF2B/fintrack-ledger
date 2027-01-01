@@ -82,6 +82,11 @@ refusedReceipts person = do
   extra <- purchase person
   expect 409 (attach person extra picture)
   -- Somebody who has no more room still has a backup that works.
+  few <- jsonOf (post person "/transactions/inflation" (object ["index" .= [official "2026-04" 50]]))
+  (few ./ "count", few ./ "basket") @?= (number 1, Null)
+  wrong <-
+    codeOf (post person "/transactions/inflation" (object ["index" .= [official "2026-04" 99_999]]))
+  wrong @?= (422, Just "invalid_value")
   backup <- bodyOf (get person "/backup")
   other <- another person
   expect 204 (sendFile other "PUT" "/backup" backup)
@@ -206,6 +211,9 @@ couponFinds person = do
   matches digit day =
     jsonOf . get person $
       "/transactions/coupon-matches?total_cents=100&date=" <> day <> "&key=" <> Text.replicate 44 digit
+
+official :: Text -> Int -> Value
+official name change = object ["month" .= name, "change_bp" .= change]
 
 prices :: Scenario
 prices person = do

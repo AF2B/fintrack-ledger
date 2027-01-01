@@ -14,6 +14,8 @@ import FinTrack.Ledger.Api.Common
 import FinTrack.Ledger.Backup (EntryCoupon (..))
 import FinTrack.Ledger.Coupon (AccessKey, Coupon, Match)
 import FinTrack.Ledger.Coupon qualified as Coupon
+import FinTrack.Ledger.Inflation (Inflation, measure)
+import FinTrack.Ledger.Inflation qualified as Inflation
 import FinTrack.Ledger.Price (Prices, comparePrices, comparedMonths)
 import FinTrack.Ledger.Receipt (Receipt (..))
 import FinTrack.Ledger.Receipt qualified as Receipt
@@ -47,6 +49,8 @@ data AttachmentRoutes mode = AttachmentRoutes
           :> Needed "date" Date
           :> Get '[JSON] Match
   , prices :: mode :- "transactions" :> "prices" :> Get '[JSON] Prices
+  , inflation
+      :: mode :- "transactions" :> "inflation" :> JsonBody 1 Inflation.Draft :> Post '[JSON] Inflation
   }
   deriving stock (Generic)
 
@@ -75,10 +79,13 @@ attachmentRoutes dependencies owner =
     , deleteCoupon = done . Coupons.delete database owner
     , matches = \key total date ->
         liftIO (Coupons.match database owner key (Money.cents (fromIntegral total)) date)
-    , prices = do
-        today <- currentDay dependencies
-        comparePrices
-          <$> liftIO (Coupons.since database owner (Calendar.addMonthsToDate (-comparedMonths) today))
+    , prices = comparePrices <$> recentCoupons
+    , inflation = \draft -> do
+        index <- checked (Inflation.check draft)
+        measure index <$> recentCoupons
     }
  where
+  recentCoupons = do
+    today <- currentDay dependencies
+    liftIO (Coupons.since database owner (Calendar.addMonthsToDate (-comparedMonths) today))
   database = dependencies.database

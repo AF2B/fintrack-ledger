@@ -2,17 +2,13 @@ module FinTrack.Ledger.PriceTest (tests) where
 
 import Data.ByteString (ByteString)
 import Data.Foldable (for_)
-import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import FinTrack.Ledger.Coupon
-  ( AccessKey
-  , Coupon (..)
+  ( Coupon (..)
   , Item (..)
   , Quantity (..)
   , check
-  , parseKey
-  , quantityScale
   )
 import FinTrack.Ledger.Coupon qualified as Draft (Draft (..))
 import FinTrack.Ledger.Price
@@ -87,27 +83,6 @@ receipts =
   , ("RIFF\x10\0\0\0WEBPVP8 ", "image/webp")
   , ("%PDF-1.7 page", "application/pdf")
   ]
-
-market, corner :: Text
-market = "Mercado Azul"
-corner = "Mercado Verde"
-
-bought :: Int -> Text -> Text -> [Item] -> Coupon
-bought number store day items = Coupon{key = keyOf number, store, date = date day, total = cents 1, items}
-
-keyOf :: Int -> AccessKey
-keyOf number = fromMaybe (error "the key of a test") (parseKey (Text.justifyRight 44 '0' (Text.show number)))
-
-item :: Text -> Integer -> Integer -> Item
-item description units price =
-  Item
-    { description
-    , code = ""
-    , quantity = Quantity (units * quantityScale)
-    , unit = "UN"
-    , unitPrice = cents price
-    , total = cents price
-    }
 
 followedPrices :: IO ()
 followedPrices = do

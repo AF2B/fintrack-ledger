@@ -6,6 +6,7 @@ import FinTrack.Ledger.BackupTest qualified as Backup
 import FinTrack.Ledger.CardTest qualified as Card
 import FinTrack.Ledger.EntryTest qualified as Entry
 import FinTrack.Ledger.ForecastTest qualified as Forecast
+import FinTrack.Ledger.InflationTest qualified as Inflation
 import FinTrack.Ledger.MonthTest qualified as Month
 import FinTrack.Ledger.PlanTest qualified as Plan
 import FinTrack.Ledger.PriceTest qualified as Price
@@ -26,6 +27,7 @@ main = withTestDatabase migrations Service.tests $ \service ->
     , Forecast.tests
     , Allowance.tests
     , Price.tests
+    , Inflation.tests
     , Review.tests
     , Backup.tests
     , Spreadsheet.tests

@@ -6,6 +6,12 @@ module FinTrack.Ledger.Price
   , Price (..)
   , comparePrices
   , comparedMonths
+
+    -- * History
+  , History (..)
+  , histories
+  , priceOf
+  , changeBetween
   )
 where
 
@@ -87,7 +93,7 @@ comparePrices coupons =
           sortOn (\one -> (Down one.days, one.description, one.unit)) (map fst followedProducts)
     }
  where
-  followedProducts = [(productOf history, history.quantity) | history <- Map.elems (historiesOf coupons)]
+  followedProducts = [(productOf history, history.quantity) | history <- histories coupons]
   basketOf (one, quantity) =
     Basket{count = 1, before = priceOf quantity one.first, now = priceOf quantity one.latest}
 
@@ -103,12 +109,22 @@ instance Monoid Basket where
   mempty = Basket{count = 0, before = Money.zero, now = Money.zero}
 
 -- | The price of a quantity. Half a cent rounds up.
-priceOf :: Quantity -> Price -> Cents
+priceOf
+  :: Quantity
+  -- ^ how much is bought
+  -> Price
+  -- ^ what a unit costs
+  -> Cents
 priceOf (Quantity quantity) price =
   Money.cents ((Money.toInteger price.amount * quantity + quantityScale `div` 2) `div` quantityScale)
 
 -- | How much more the second amount is, in relation to the first.
-changeBetween :: Cents -> Cents -> BasisPoints
+changeBetween
+  :: Cents
+  -- ^ the amount before, which means 100%
+  -> Cents
+  -- ^ the amount now
+  -> BasisPoints
 changeBetween before now
   | before == Money.zero = BasisPoints 0
   | otherwise = BasisPoints (compared - whole)
@@ -130,6 +146,10 @@ data History = History
   -- ^ what was bought on the last day
   }
 
+-- | The history of every product that was bought.
+histories :: [Coupon] -> [History]
+histories = Map.elems . historiesOf
+
 -- | Groups the items by product. The code does not help, because each store has its own. What
 -- came for free has no price.
 historiesOf :: [Coupon] -> Map (Text, Text) History
@@ -143,12 +163,12 @@ historiesOf coupons =
     , item.unitPrice /= Money.zero
     ]
  where
-  remember histories (coupon, item) =
+  remember known (coupon, item) =
     Map.insertWith
-      (\_ known -> bought price item.quantity known)
+      (\_ history -> bought price item.quantity history)
       (nameOf item.description, nameOf item.unit)
       new
-      histories
+      known
    where
     price = Price{amount = item.unitPrice, store = coupon.store, date = coupon.date}
     new =
