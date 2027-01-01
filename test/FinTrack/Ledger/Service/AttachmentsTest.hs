@@ -82,11 +82,6 @@ refusedReceipts person = do
   extra <- purchase person
   expect 409 (attach person extra picture)
   -- Somebody who has no more room still has a backup that works.
-  few <- jsonOf (post person "/transactions/inflation" (object ["index" .= [official "2026-04" 50]]))
-  (few ./ "count", few ./ "basket") @?= (Number 1, Null)
-  wrong <-
-    codeOf (post person "/transactions/inflation" (object ["index" .= [official "2026-04" 99_999]]))
-  wrong @?= (422, Just "invalid_value")
   backup <- bodyOf (get person "/backup")
   other <- another person
   expect 204 (sendFile other "PUT" "/backup" backup)
@@ -230,6 +225,11 @@ prices person = do
       , "now_cents" .= number 2_600
       , "change_bp" .= number 3_000
       ]
+  few <- jsonOf (post person "/transactions/inflation" (object ["index" .= [official "2026-04" 50]]))
+  (few ./ "count", few ./ "basket") @?= (Number 1, Null)
+  wrong <-
+    codeOf (post person "/transactions/inflation" (object ["index" .= [official "2026-04" 99_999]]))
+  wrong @?= (422, Just "invalid_value")
   backup <- bodyOf (get person "/backup")
   other <- another person
   expect 204 (sendFile other "PUT" "/backup" backup)
