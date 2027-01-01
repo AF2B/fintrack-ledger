@@ -48,9 +48,9 @@ journalRoutes dependencies owner =
         since <- firstDay
         when (on < since) (refuseField "on")
         when (maybe False (< on) until') (refuseField "until")
-        found <-
+        told <-
           liftIO (Store.instants database owner month (dependencies.endOf on) (dependencies.endOf <$> until'))
-        pure (compareInstants since month found.current found.first found.second)
+        pure (compareInstants since month told.current told.first told.second)
     , undo = done . Store.undo database owner
     }
  where
