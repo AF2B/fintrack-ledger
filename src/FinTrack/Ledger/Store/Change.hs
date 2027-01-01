@@ -5,6 +5,7 @@ module FinTrack.Ledger.Store.Change
   ( change
   , changeOrTry
   , changesOne
+  , startJournalOver
 
     -- * What refuses a change
   , checkPlace
@@ -15,7 +16,7 @@ module FinTrack.Ledger.Store.Change
   )
 where
 
-import Control.Monad (unless, when)
+import Control.Monad (unless, void, when)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable (for_)
 import Data.Maybe (catMaybes)
@@ -31,12 +32,35 @@ import FinTrack.Service.Http.Combinators (Owner)
 -- its receipt and its coupon go along.
 change :: Database -> Owner -> Write Refusal a -> IO (Either Refusal a)
 change database owner action =
-  Database.writeFor database owner (action <* Database.query (dropLoose owner))
+  Database.writeFor database owner (action <* Database.query (dropOld owner))
 
 -- | Changes the data of an owner, or only finds out whether the change is possible.
 changeOrTry :: Keeping -> Database -> Owner -> Write Refusal () -> IO (Either Refusal ())
 changeOrTry keeping database owner action =
-  Database.writeOrTry keeping database owner (action <* Database.query (dropLoose owner))
+  Database.writeOrTry keeping database owner (action <* Database.query (dropOld owner))
+
+-- | Drops what nobody can come back to.
+dropOld :: Owner -> Query ()
+dropOld owner = do
+  _ <-
+    Database.execute
+      "DELETE FROM entry_changes WHERE owner_id = $1 AND changed_at < now() - interval '1 year'"
+      (Database.value owner)
+  dropLoose owner
+
+-- | Forgets every change of the entries, and keeps none until the end of this one. Whoever
+-- erases everything, or brings a backup, leaves nothing behind.
+startJournalOver :: Owner -> Query ()
+startJournalOver owner = do
+  Database.script "SET LOCAL fintrack.journal = 'off'"
+  _ <- Database.execute "DELETE FROM entry_changes WHERE owner_id = $1" (Database.value owner)
+  void $
+    Database.execute
+      """
+      INSERT INTO entry_journals (owner_id, known_since) VALUES ($1, now())
+      ON CONFLICT (owner_id) DO UPDATE SET known_since = excluded.known_since
+      """
+      (Database.value owner)
 
 -- | Drops the receipts and the coupons that no entry refers to. A deleted entry still
 -- does, because it can come back.

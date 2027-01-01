@@ -4,6 +4,7 @@
 module FinTrack.Ledger.Store.Line
   ( -- * Reading
     select
+  , transactionRow
   , entryRow
   , inMonths
   , days
@@ -14,6 +15,7 @@ module FinTrack.Ledger.Store.Line
   , insert
   , insertOne
   , entryValues
+  , openColumns
   )
 where
 
@@ -53,6 +55,7 @@ select owner condition parameters =
     (Database.value owner <> parameters)
     transactionRow
 
+-- | The columns that 'select' reads.
 transactionRow :: Row Transaction
 transactionRow =
   Transaction
@@ -174,3 +177,12 @@ entryValues entry =
     <> Database.value entry.date
     <> Database.value entry.note
     <> Database.optional entry.account
+
+-- | Every column of an open entry: none may be lost on the way back.
+openColumns :: Text
+openColumns =
+  """
+  owner_id, id, request_id, recurring_id, recurring_month,
+  plan_id, installment_number, installment_count,
+  description, category, direction, amount_cents, occurred_on, note, account_id
+  """

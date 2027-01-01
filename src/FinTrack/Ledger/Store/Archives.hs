@@ -143,9 +143,10 @@ deleteImport database owner archive = change database owner $ do
     Just Closing -> Database.refuse MonthClosed
     Just Import -> Database.query (deleteWithEntries owner archive)
 
--- | Removes every archive with its entries.
+-- | Removes every archive with its entries, and the memory of every change.
 clear :: Database -> Owner -> IO (Either Refusal ())
 clear database owner = change database owner . Database.query $ do
+  startJournalOver owner
   _ <-
     Database.execute
       "DELETE FROM transactions WHERE owner_id = $1 AND archive_id IS NOT NULL"

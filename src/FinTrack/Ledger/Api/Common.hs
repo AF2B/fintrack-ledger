@@ -21,6 +21,7 @@ where
 import Control.Monad.IO.Class (liftIO)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Text (Text)
+import Data.Time.Clock (UTCTime)
 import Data.UUID.Types (UUID)
 import FinTrack.Calendar (Date, Month)
 import FinTrack.Ledger.Category (OwnedCategory, allCategories)
@@ -39,6 +40,10 @@ data Dependencies = Dependencies
   { database :: Database
   , today :: IO Date
   -- ^ the day where the owners live
+  , endOf :: Date -> UTCTime
+  -- ^ the instant when a day ends there
+  , dayOf :: UTCTime -> IO Date
+  -- ^ the day of an instant there
   }
 
 -- | The day where the owners live.
@@ -68,6 +73,7 @@ explain = \case
   Invalid fields -> Problem.invalidFields fields
   Duplicate -> conflict "duplicate" "The resource already exists"
   AlreadySent -> conflict "already_sent" "The same request was recorded with other values"
+  ChangedSince -> conflict "changed_since" "A later change touched the same entries"
   PlanChanged -> conflict "plan_changed" "The plan changed since it was read"
   NothingAhead -> conflict "nothing_ahead" "The plan has no installment ahead"
   MonthClosed -> conflict "month_closed" "The month is closed"

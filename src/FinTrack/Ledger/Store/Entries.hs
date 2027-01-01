@@ -35,7 +35,6 @@ import Data.List (genericLength)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (listToMaybe)
-import Data.Text (Text)
 import Data.UUID.Types (UUID)
 import Data.UUID.V5 qualified as Uuid
 import FinTrack.Calendar (Date, Month)
@@ -45,7 +44,7 @@ import FinTrack.Direction (Direction (..))
 import FinTrack.Ledger.Entry (Entry (..), Transaction (..))
 import FinTrack.Ledger.Refusal (Refusal (..))
 import FinTrack.Ledger.Store.Change
-import FinTrack.Ledger.Store.Line (NewLine (..), days, entryValues, inMonths, line)
+import FinTrack.Ledger.Store.Line (NewLine (..), days, entryValues, inMonths, line, openColumns)
 import FinTrack.Ledger.Store.Line qualified as Line
 import FinTrack.Ledger.Suggestion (CategoryUse (..))
 import FinTrack.Money (Cents)
@@ -323,9 +322,9 @@ delete database owner identifiers = change database owner $ do
     Database.execute
       ( "WITH gone AS (DELETE FROM transactions WHERE owner_id = $1 AND id = ANY($2) RETURNING *)\n\
         \INSERT INTO deleted_transactions ("
-          <> movedColumns
+          <> openColumns
           <> ") SELECT "
-          <> movedColumns
+          <> openColumns
           <> " FROM gone"
       )
       (Database.value owner <> Database.many identifiers)
@@ -352,18 +351,19 @@ takeBack database owner identifiers = change database owner $ do
     Database.execute
       ( "WITH back AS (DELETE FROM deleted_transactions WHERE owner_id = $1 AND id = ANY($2) RETURNING *)\n\
         \INSERT INTO transactions ("
-          <> movedColumns
+          <> openColumns
           <> ") SELECT "
-          <> movedColumns
+          <> openColumns
           <> " FROM back"
       )
       (Database.value owner <> Database.many identifiers)
       `Database.whenUnique` Duplicate
 
--- | Removes every entry that is not archived. The recurring ones that were among them may be
+-- | Removes every entry that is not archived, and the memory of every change. The recurring ones that were among them may be
 -- applied, and are expected, again.
 clear :: Database -> Owner -> IO (Either Refusal ())
 clear database owner = change database owner . Database.query $ do
+  startJournalOver owner
   forgetDeleted owner
   _ <-
     Database.execute
@@ -383,15 +383,6 @@ clear database owner = change database owner . Database.query $ do
       WHERE owner_id = $1 AND last_month IS NOT NULL
       """
       (Database.value owner)
-
--- | Every column of an open entry: none may be lost on the way back.
-movedColumns :: Text
-movedColumns =
-  """
-  owner_id, id, request_id, recurring_id, recurring_month,
-  plan_id, installment_number, installment_count,
-  description, category, direction, amount_cents, occurred_on, note, account_id
-  """
 
 -- | Forgets the deleted entries: none can come back.
 forgetDeleted :: Owner -> Query ()

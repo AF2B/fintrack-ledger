@@ -16,6 +16,8 @@ data Refusal
     Duplicate
   | -- | The same request was recorded with other values.
     AlreadySent
+  | -- | A later change would be lost.
+    ChangedSince
   | -- | The plan no longer has the installments that the person was looking at.
     PlanChanged
   | -- | The plan has no installment ahead to settle or to anticipate.
