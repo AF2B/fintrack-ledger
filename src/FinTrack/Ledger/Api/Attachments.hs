@@ -19,6 +19,8 @@ import FinTrack.Ledger.Inflation qualified as Inflation
 import FinTrack.Ledger.Price (Prices, comparePrices, comparedMonths)
 import FinTrack.Ledger.Receipt (Receipt (..))
 import FinTrack.Ledger.Receipt qualified as Receipt
+import FinTrack.Ledger.Shopping (Shopping)
+import FinTrack.Ledger.Shopping qualified as Shopping
 import FinTrack.Ledger.Store.Coupons qualified as Coupons
 import FinTrack.Ledger.Store.Receipts qualified as Receipts
 import FinTrack.Money qualified as Money
@@ -51,6 +53,8 @@ data AttachmentRoutes mode = AttachmentRoutes
   , prices :: mode :- "transactions" :> "prices" :> Get '[JSON] Prices
   , inflation
       :: mode :- "transactions" :> "inflation" :> JsonBody 1 Inflation.Draft :> Post '[JSON] Inflation
+  , shopping
+      :: mode :- "transactions" :> "shopping" :> JsonBody 1 Shopping.Draft :> Post '[JSON] Shopping
   }
   deriving stock (Generic)
 
@@ -83,6 +87,9 @@ attachmentRoutes dependencies owner =
     , inflation = \draft -> do
         index <- checked (Inflation.check draft)
         measure index <$> recentCoupons
+    , shopping = \draft -> do
+        list <- checked (Shopping.check draft)
+        Shopping.plan list <$> recentCoupons
     }
  where
   recentCoupons = do

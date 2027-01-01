@@ -1,6 +1,6 @@
 cabal-version:      3.0
 name:               fintrack-ledger
-version:            71
+version:            72
 synopsis:           Income, expenses, accounts and history of FinTrack
 license:            MIT
 license-file:       LICENSE
@@ -61,6 +61,7 @@ library
     FinTrack.Ledger.Request
     FinTrack.Ledger.Review
     FinTrack.Ledger.Scenario
+    FinTrack.Ledger.Shopping
     FinTrack.Ledger.Simulation
     FinTrack.Ledger.Spreadsheet
     FinTrack.Ledger.Spreadsheet.Layout
@@ -139,6 +140,7 @@ test-suite fintrack-ledger-test
     FinTrack.Ledger.Service.PlansTest
     FinTrack.Ledger.Service.World
     FinTrack.Ledger.ServiceTest
+    FinTrack.Ledger.ShoppingTest
     FinTrack.Ledger.SpreadsheetTest
 
   build-depends:

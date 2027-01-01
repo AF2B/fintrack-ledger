@@ -50,7 +50,7 @@ flowchart TD
     month["Month, Archive<br/>Summary, Tag"]
     plan["Plan, Recurring<br/>Card, Account"]
     ahead["Forecast, Allowance<br/>Scenario, Simulation"]
-    file["Review, Suggestion<br/>Coupon, Price, Inflation, Backup"]
+    file["Review, Suggestion<br/>Coupon, Price, Inflation, Shopping, Backup"]
   end
   rules --> domain["fintrack-domain<br/>money, dates and tables"]
 ```
@@ -132,6 +132,7 @@ leaves doubt goes to Outro.
 | `/transactions/{id}/coupon` | what was bought with an entry, item by item. A coupon belongs to a single entry: `409` when another one has it |
 | `GET /transactions/coupon-matches` | the entry that already has the coupon of a `key`, and the expenses it may be: the same `total_cents`, up to 3 days from the `date` |
 | `GET /transactions/prices` | prices of the last 12 months: first, latest and cheapest store of each product, and what the same basket cost before and costs now |
+| `POST /transactions/shopping` | where a list (`{"items": [{"description", "unit", "quantity_e4"}], "trip_cost_cents"}`) costs less, in one store or divided between two, by the latest price that the person paid in each one. Each item has the day of its price. It records nothing |
 | `POST /transactions/inflation` | how much more the products bought again after 28 days or more cost now, beside the official index that the body brings (`{"index": [{"month", "change_bp"}]}`), and which ones weigh the most. Below 5 products there is no answer, only their count. It records nothing |
 | `/accounts`, `POST /transactions/account` | where the money is, with what each account has today; moves several entries to one |
 | `GET /accounts/{id}/statements` | statements of a credit card: two closed, with what is left to pay and what is already scheduled, plus what is owed from before them and the total to pay, the open one and the next three |
