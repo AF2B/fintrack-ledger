@@ -18,6 +18,7 @@ import FinTrack.Ledger.Card (Card (..), Due (..), Position (..), chargeOf, dues)
 import FinTrack.Ledger.Entry (Entry (..), Transaction (..), inAccount)
 import FinTrack.Ledger.Forecast (Expected (..))
 import FinTrack.Ledger.Recurring (Recurring (..))
+import FinTrack.Ledger.Recurring qualified as Details (Details (..))
 import FinTrack.Ledger.Recurring qualified as Recurring
 import FinTrack.Ledger.Sample
 import FinTrack.Money (Cents)
@@ -119,7 +120,7 @@ cards =
           onCard =
             Recurring
               { identifier = streaming.identifier
-              , details = streaming.details{Recurring.account = Just (key 7)}
+              , details = streaming.details{Details.account = Just (key 7)}
               , lastMonth = Nothing
               , applied = []
               , first = Nothing
