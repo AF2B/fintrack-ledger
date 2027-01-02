@@ -2,6 +2,10 @@
 
 What each version brought. The newest one comes first.
 
+## v75 (2027-01-02)
+
+- A category that a person created and a product of the inflation tell the same fields as before v74, without two that the site never used
+
 ## v74 (2027-01-01)
 
 - The service is written in Clojure, over the Borba framework, with the same routes, the same formats of file and the same tables: it opens the database that v73 left
