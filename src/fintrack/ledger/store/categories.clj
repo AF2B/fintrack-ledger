@@ -12,7 +12,6 @@
   {:id       (category/custom id)
    :label    label
    :icon     icon
-   :income   false
    :removed? removed})
 
 (defn select-all

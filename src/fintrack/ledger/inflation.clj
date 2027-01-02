@@ -139,5 +139,9 @@
                          (sort-by (juxt (comp - :increase-cents)
                                         :description
                                         :unit))
-                         (into [] (take max-products)))
+                         (into []
+                               (comp (take max-products)
+                                     (map #(dissoc %
+                                                   :before-cents
+                                                   :now-cents)))))
                     [])}))
